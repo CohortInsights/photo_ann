@@ -27,6 +27,10 @@ pipeline:
     outputs:
       - photos[].processing.strip
 
+  pack_photos:
+    module: pack
+    enabled: false
+    report: true
 
   draw_annotations:
     module: annotation
@@ -48,7 +52,7 @@ pipeline:
 
   merge_portraits:
     module: merge
-    enabled: true
+    enabled: false
     max_aspect_ratio: 0.80
     report: true
     outputs:

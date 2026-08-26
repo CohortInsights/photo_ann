@@ -1,7 +1,10 @@
 from copy import deepcopy
 from pathlib import Path
 
-from PIL import Image
+from PIL import (
+    Image,
+    ImageDraw,
+)
 import yaml
 
 from util.fill import fill_image
@@ -588,12 +591,100 @@ def get_assigned_template(
     )
 
 
+def draw_cell_borders(
+    image: Image.Image,
+    cells: list[dict],
+    config: dict,
+) -> None:
+    """
+    Draw borders only between cells.
+
+    No border is drawn around the outside
+    edge of the complete frame.
+    """
+    border = config.get(
+        "cell_border",
+        {}
+    )
+
+    width = border.get(
+        "width",
+        0,
+    )
+
+    if not isinstance(width, int):
+        raise ValueError(
+            "pack cell_border.width "
+            "must be an integer"
+        )
+
+    if width <= 0:
+        return
+
+    color = border.get(
+        "color",
+        "black",
+    )
+
+    draw = ImageDraw.Draw(
+        image
+    )
+
+    frame_width = image.width
+    frame_height = image.height
+
+    #
+    # Draw only right and bottom edges.
+    #
+    # This avoids drawing the same internal
+    # boundary from both adjacent cells and
+    # naturally excludes the outer frame.
+    #
+    for cell in cells:
+        x = cell["x"]
+        y = cell["y"]
+
+        right = (
+            x
+            + cell["width"]
+        )
+
+        bottom = (
+            y
+            + cell["height"]
+        )
+
+        if right < frame_width:
+            draw.line(
+                (
+                    right,
+                    y,
+                    right,
+                    bottom,
+                ),
+                fill=color,
+                width=width,
+            )
+
+        if bottom < frame_height:
+            draw.line(
+                (
+                    x,
+                    bottom,
+                    right,
+                    bottom,
+                ),
+                fill=color,
+                width=width,
+            )
+
+
 def compose_packed_frame(
     context: dict,
     photos: list[dict],
     assignment: dict,
     derived: dict,
-    fill_config: dict,
+    config: dict,
 ) -> Image.Image:
     template = get_assigned_template(
         derived,
@@ -624,6 +715,11 @@ def compose_packed_frame(
         ),
     )
 
+    fill_config = config.get(
+        "fill",
+        {}
+    )
+
     for photo, cell in zip(
         selected_photos,
         cells,
@@ -648,6 +744,12 @@ def compose_packed_frame(
             ),
         )
 
+    draw_cell_borders(
+        packed_image,
+        cells,
+        config,
+    )
+
     return packed_image
 
 
@@ -657,7 +759,7 @@ def create_packed_photo(
     assignment: dict,
     month: str,
     derived: dict,
-    fill_config: dict,
+    config: dict,
 ) -> dict:
     selected_photos = [
         photos[index]
@@ -678,7 +780,7 @@ def create_packed_photo(
         photos,
         assignment,
         derived,
-        fill_config,
+        config,
     )
 
     frame = derived["frame"]
@@ -715,7 +817,7 @@ def compose_packed_photos(
     photos: list[dict],
     assignments: dict,
     derived: dict,
-    fill_config: dict,
+    config: dict,
 ) -> list[dict]:
     packed_photos = []
 
@@ -727,7 +829,7 @@ def compose_packed_photos(
                 assignment,
                 month,
                 derived,
-                fill_config,
+                config,
             )
 
             packed_photos.append(
@@ -745,15 +847,22 @@ def process(
     context: dict,
     config: dict,
 ) -> None:
-    frame = config.get("frame")
+    frame = config.get(
+        "frame"
+    )
 
     if not isinstance(frame, dict):
         raise ValueError(
             "pack requires frame configuration"
         )
 
-    frame_width = frame.get("width")
-    frame_height = frame.get("height")
+    frame_width = frame.get(
+        "width"
+    )
+
+    frame_height = frame.get(
+        "height"
+    )
 
     if not isinstance(frame_width, int):
         raise ValueError(
@@ -770,7 +879,9 @@ def process(
             "pack frame dimensions must be positive"
         )
 
-    thresholds = config.get("ar")
+    thresholds = config.get(
+        "ar"
+    )
 
     if not isinstance(thresholds, dict):
         raise ValueError(
@@ -787,7 +898,8 @@ def process(
     for name in required_thresholds:
         if name not in thresholds:
             raise ValueError(
-                f"pack ar configuration missing: {name}"
+                f"pack ar configuration missing: "
+                f"{name}"
             )
 
     minimum_scaling = config.get(
@@ -868,17 +980,12 @@ def process(
         assignments
     )
 
-    fill_config = config.get(
-        "fill",
-        {}
-    )
-
     packed_photos = compose_packed_photos(
         context,
         photos,
         assignments,
         derived,
-        fill_config,
+        config,
     )
 
     context["photos"] = packed_photos

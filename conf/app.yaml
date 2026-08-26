@@ -74,7 +74,7 @@ pipeline:
 
   export_photos:
     module: export
-    enabled: false
+    enabled: true
     report: true
 
     outputs:

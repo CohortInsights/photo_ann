@@ -1,10 +1,16 @@
+from copy import deepcopy
 from pathlib import Path
+
+from PIL import Image
+import yaml
+
+from util.fill import fill_image
 from util.image import (
     get_photo_datetime,
     get_photo_dimensions,
+    get_pillow_image,
+    set_pillow_image,
 )
-
-import yaml
 
 AR_TYPES = (
     "extreme_portrait",
@@ -563,6 +569,169 @@ def assign_templates(
 
     return assignments
 
+def get_assigned_template(
+    derived: dict,
+    assignment: dict,
+) -> dict:
+    cell_count = assignment["cells"]
+    template_name = assignment["template"]
+
+    for template in derived["templates"][cell_count]:
+        if template["name"] == template_name:
+            return template
+
+    raise ValueError(
+        f"Packing template not found: "
+        f"{cell_count}/{template_name}"
+    )
+
+
+def compose_packed_frame(
+    context: dict,
+    photos: list[dict],
+    assignment: dict,
+    derived: dict,
+) -> Image.Image:
+    template = get_assigned_template(
+        derived,
+        assignment,
+    )
+
+    cells = template["cells"]
+
+    selected_photos = [
+        photos[index]
+        for index in assignment["photos"]
+    ]
+
+    if len(selected_photos) != len(cells):
+        raise ValueError(
+            f"Packing assignment contains "
+            f"{len(selected_photos)} photos "
+            f"for {len(cells)} cells"
+        )
+
+    frame = derived["frame"]
+
+    packed_image = Image.new(
+        "RGB",
+        (
+            frame["width"],
+            frame["height"],
+        ),
+    )
+
+    for photo, cell in zip(
+        selected_photos,
+        cells,
+    ):
+        source_image = get_pillow_image(
+            context,
+            photo,
+        )
+
+        cell_image = fill_image(
+            source_image,
+            cell["width"],
+            cell["height"],
+        )
+
+        packed_image.paste(
+            cell_image,
+            (
+                cell["x"],
+                cell["y"],
+            ),
+        )
+
+    return packed_image
+
+
+def create_packed_photo(
+    context: dict,
+    photos: list[dict],
+    assignment: dict,
+    month: str,
+    derived: dict,
+) -> dict:
+    selected_photos = [
+        photos[index]
+        for index in assignment["photos"]
+    ]
+
+    base_photo = min(
+        selected_photos,
+        key=get_photo_datetime,
+    )
+
+    packed_photo = deepcopy(
+        base_photo
+    )
+
+    packed_image = compose_packed_frame(
+        context,
+        photos,
+        assignment,
+        derived,
+    )
+
+    frame = derived["frame"]
+
+    processing = packed_photo.setdefault(
+        "processing",
+        {}
+    )
+
+    processing["pack"] = {
+        "packed": True,
+        "month": month,
+        "template": assignment["template"],
+        "cells": assignment["cells"],
+        "photos": list(
+            assignment["photos"]
+        ),
+        "width": frame["width"],
+        "height": frame["height"],
+        "ar": frame["ar"],
+    }
+
+    set_pillow_image(
+        context,
+        packed_photo,
+        packed_image,
+    )
+
+    return packed_photo
+
+
+def compose_packed_photos(
+    context: dict,
+    photos: list[dict],
+    assignments: dict,
+    derived: dict,
+) -> list[dict]:
+    packed_photos = []
+
+    for month, month_assignments in assignments.items():
+        for assignment in month_assignments:
+            packed_photo = create_packed_photo(
+                context,
+                photos,
+                assignment,
+                month,
+                derived,
+            )
+
+            packed_photos.append(
+                packed_photo
+            )
+
+    packed_photos.sort(
+        key=get_photo_datetime
+    )
+
+    return packed_photos
+
 def process(
     context: dict,
     config: dict,
@@ -689,6 +858,15 @@ def process(
     context["pack"]["assignments"] = (
         assignments
     )
+
+    packed_photos = compose_packed_photos(
+        context,
+        photos,
+        assignments,
+        derived,
+    )
+
+    context["photos"] = packed_photos
 
     if config.get(
         "report",

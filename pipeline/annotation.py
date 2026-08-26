@@ -19,6 +19,8 @@ VALID_PLACEMENTS = {
     "LR",
     "TL",
     "TR",
+    "TC",
+    "BC",
 }
 
 
@@ -450,6 +452,8 @@ def get_text_position(
         LR  lower right
         TL  top left
         TR  top right
+        BC  bottom center
+        TC  top center
     """
     (
         image_width,
@@ -489,6 +493,14 @@ def get_text_position(
 
         y = edge_margin
 
+    elif placement == "TC":
+        x = (
+            image_width
+            - box_width
+        ) // 2
+
+        y = edge_margin
+
     elif placement == "LL":
         x = edge_margin
 
@@ -511,12 +523,24 @@ def get_text_position(
             - edge_margin
         )
 
+    elif placement == "BC":
+        x = (
+            image_width
+            - box_width
+        ) // 2
+
+        y = (
+            image_height
+            - box_height
+            - edge_margin
+        )
+
     else:
         raise ValueError(
             "Invalid annotation placement "
             f"'{placement}'. "
             "Expected one of: "
-            "LL, LR, TL, TR"
+            "LL, LR, TL, TR, BC, TC"
         )
 
     return (
@@ -525,7 +549,6 @@ def get_text_position(
         box_width,
         box_height
     )
-
 
 def draw_annotation(
     image: Image.Image,
@@ -586,7 +609,7 @@ def draw_annotation(
             "Invalid annotation placement "
             f"'{placement}'. "
             "Expected one of: "
-            "LL, LR, TL, TR"
+            "LL, LR, TL, TR, BC, TC"
         )
 
     if not (

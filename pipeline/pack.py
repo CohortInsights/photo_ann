@@ -12,6 +12,7 @@ from util.image import (
     set_pillow_image,
 )
 
+
 AR_TYPES = (
     "extreme_portrait",
     "portrait",
@@ -19,6 +20,7 @@ AR_TYPES = (
     "landscape",
     "extreme_landscape",
 )
+
 
 def photo_matches_cell(
     photo: dict,
@@ -43,6 +45,7 @@ def photo_matches_cell(
     )
 
     return scale >= minimum_scaling
+
 
 def match_photos_to_template(
     photos: list[dict],
@@ -158,6 +161,7 @@ def classify_photos(
 
     return groups
 
+
 def report_photo_groups(
     groups: dict,
     matches: dict,
@@ -223,6 +227,7 @@ def report_photo_groups(
                 f"{assignment['template']}: "
                 f"{assignment['photos']}"
             )
+
 
 def get_template_requirements(
     template: dict,
@@ -328,6 +333,7 @@ def load_templates(
 
     return templates
 
+
 def derive_cell(
     cell: dict,
     frame_width: int,
@@ -374,6 +380,7 @@ def derive_cell(
             thresholds,
         ),
     }
+
 
 def derive_templates(
     templates: dict,
@@ -465,6 +472,7 @@ def report_summary(
         f"{template_count}"
     )
 
+
 def assign_templates(
     groups: dict,
     derived: dict,
@@ -492,13 +500,6 @@ def assign_templates(
                 if cell_count > remaining_count:
                     continue
 
-                #
-                # minimum_scaling is a packing-density constraint.
-                #
-                # It applies only when multiple photos are being
-                # packed into a frame.  The single-photo full-frame
-                # template is the unconditional terminal fallback.
-                #
                 template_minimum_scaling = (
                     minimum_scaling
                     if cell_count > 1
@@ -569,6 +570,7 @@ def assign_templates(
 
     return assignments
 
+
 def get_assigned_template(
     derived: dict,
     assignment: dict,
@@ -591,6 +593,7 @@ def compose_packed_frame(
     photos: list[dict],
     assignment: dict,
     derived: dict,
+    fill_config: dict,
 ) -> Image.Image:
     template = get_assigned_template(
         derived,
@@ -634,6 +637,7 @@ def compose_packed_frame(
             source_image,
             cell["width"],
             cell["height"],
+            fill_config,
         )
 
         packed_image.paste(
@@ -653,6 +657,7 @@ def create_packed_photo(
     assignment: dict,
     month: str,
     derived: dict,
+    fill_config: dict,
 ) -> dict:
     selected_photos = [
         photos[index]
@@ -673,6 +678,7 @@ def create_packed_photo(
         photos,
         assignment,
         derived,
+        fill_config,
     )
 
     frame = derived["frame"]
@@ -709,6 +715,7 @@ def compose_packed_photos(
     photos: list[dict],
     assignments: dict,
     derived: dict,
+    fill_config: dict,
 ) -> list[dict]:
     packed_photos = []
 
@@ -720,6 +727,7 @@ def compose_packed_photos(
                 assignment,
                 month,
                 derived,
+                fill_config,
             )
 
             packed_photos.append(
@@ -731,6 +739,7 @@ def compose_packed_photos(
     )
 
     return packed_photos
+
 
 def process(
     context: dict,
@@ -859,11 +868,17 @@ def process(
         assignments
     )
 
+    fill_config = config.get(
+        "fill",
+        {}
+    )
+
     packed_photos = compose_packed_photos(
         context,
         photos,
         assignments,
         derived,
+        fill_config,
     )
 
     context["photos"] = packed_photos

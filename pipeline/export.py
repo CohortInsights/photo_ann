@@ -1,9 +1,11 @@
-from datetime import datetime
 from pathlib import Path
 
 from PIL import Image
 
-from util.image import get_image
+from util.image import (
+    get_photo_datetime,
+    write_image,
+)
 
 
 def report_summary(
@@ -19,55 +21,13 @@ def report_summary(
     )
 
     print("\nExport summary:")
-    print(f"  output directory: {output_directory}")
-    print(f"  exported:         {exported}/{len(photos)}")
-
-
-def parse_taken_time(
-    value
-) -> datetime:
-    """
-    Convert the canonical taken_time value
-    into a datetime suitable for EXIF export.
-    """
-    if isinstance(
-        value,
-        datetime
-    ):
-        return value
-
-    if isinstance(
-        value,
-        (int, float)
-    ):
-        return datetime.fromtimestamp(
-            value
-        )
-
-    if isinstance(
-        value,
-        str
-    ):
-        value = value.strip()
-
-        if value.isdigit():
-            return datetime.fromtimestamp(
-                int(value)
-            )
-
-        if value.endswith("Z"):
-            value = (
-                value[:-1]
-                + "+00:00"
-            )
-
-        return datetime.fromisoformat(
-            value
-        )
-
-    raise ValueError(
-        "Unsupported photo.taken_time "
-        f"value: {value!r}"
+    print(
+        f"  output directory: "
+        f"{output_directory}"
+    )
+    print(
+        f"  exported:         "
+        f"{exported}/{len(photos)}"
     )
 
 
@@ -78,25 +38,9 @@ def build_exif(
     Build EXIF metadata for the exported JPEG
     using canonical photo metadata.
     """
-    canonical = (
-        photo[
-            "metadata"
-        ][
-            "canonical"
-        ]
-    )
-
-    taken_time = (
-        canonical[
-            "photo"
-        ][
-            "taken_time"
-        ]
-    )
-
     taken_datetime = (
-        parse_taken_time(
-            taken_time
+        get_photo_datetime(
+            photo
         )
     )
 
@@ -152,38 +96,30 @@ def process(
         exist_ok=True
     )
 
-    #
-    # Export photos chronologically according to the canonical
-    # Google Photos taken time.
-    #
-    photos = sorted(
-        photos,
-        key=lambda photo: (
-            photo["metadata"]
-                 ["canonical"]
-                 ["photo"]
-                 ["taken_time"]
-            or ""
-        )
-    )
-
     for index, photo in enumerate(
         photos,
         start=1
     ):
         source_path = Path(
-            photo["source"]["image_path"]
+            photo[
+                "source"
+            ][
+                "image_path"
+            ]
         )
 
         if file_prefix:
-            prefix = file_prefix.format(
-                index=index
+            prefix = (
+                file_prefix.format(
+                    index=index
+                )
             )
 
             filename = (
                 prefix
                 + source_path.name
             )
+
         else:
             filename = (
                 source_path.name
@@ -194,44 +130,16 @@ def process(
             / filename
         )
 
-        #
-        # If an earlier processing stage changed the pixels,
-        # export that in-memory PIL image and restore the
-        # canonical capture time into EXIF.
-        #
-        processed_image = photo.get(
-            "image"
+        exif = build_exif(
+            photo
         )
 
-        if processed_image is not None:
-            exif = build_exif(
-                photo
-            )
-
-            processed_image.save(
-                output_path,
-                format="JPEG",
-                quality=95,
-                exif=exif
-            )
-
-        else:
-            #
-            # Otherwise preserve the existing processed JPEG
-            # byte stream without recompressing the image.
-            #
-            image = get_image(
-                context,
-                photo
-            )
-
-            image.seek(0)
-
-            output_path.write_bytes(
-                image.read()
-            )
-
-            image.seek(0)
+        write_image(
+            context,
+            photo,
+            output_path,
+            exif=exif
+        )
 
         photo.setdefault(
             "processing",
@@ -249,7 +157,11 @@ def process(
             )
         }
 
-    report_summary(
-        photos,
-        output_directory
-    )
+    if config.get(
+        "report",
+        False
+    ):
+        report_summary(
+            photos,
+            output_directory
+        )

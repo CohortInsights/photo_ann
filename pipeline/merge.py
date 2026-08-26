@@ -1,11 +1,11 @@
 from copy import deepcopy
-from io import BytesIO
 
 from PIL import Image
 
 from util.image import (
-    get_image,
-    set_image,
+    get_photo_dimensions,
+    get_pillow_image,
+    set_pillow_image,
 )
 
 
@@ -44,18 +44,12 @@ def process(
     for index, photo in enumerate(
         photos
     ):
-        image_data = get_image(
-            context,
-            photo
+        width, height = (
+            get_photo_dimensions(
+                context,
+                photo
+            )
         )
-
-        with Image.open(
-            image_data
-        ) as image:
-            width = image.width
-            height = image.height
-
-        image_data.seek(0)
 
         aspect_ratio = (
             width
@@ -135,20 +129,17 @@ def process(
             ]
         )
 
-        image_data = get_image(
-            context,
-            unmatched_photo
+        width, height = (
+            get_photo_dimensions(
+                context,
+                unmatched_photo
+            )
         )
 
-        with Image.open(
-            image_data
-        ) as image:
-            aspect_ratio = (
-                image.width
-                / image.height
-            )
-
-        image_data.seek(0)
+        aspect_ratio = (
+            width
+            / height
+        )
 
         unmatched_photo[
             "processing"
@@ -195,32 +186,15 @@ def merge_pair(
     The smaller image is upsampled to the height
     of the larger image.
     """
-    left_data = get_image(
+    left_image = get_pillow_image(
         context,
         left_photo
     )
 
-    right_data = get_image(
+    right_image = get_pillow_image(
         context,
         right_photo
     )
-
-    with Image.open(
-        left_data
-    ) as image:
-        left_image = image.convert(
-            "RGB"
-        ).copy()
-
-    with Image.open(
-        right_data
-    ) as image:
-        right_image = image.convert(
-            "RGB"
-        ).copy()
-
-    left_data.seek(0)
-    right_data.seek(0)
 
     target_height = max(
         left_image.height,
@@ -267,18 +241,10 @@ def merge_pair(
         left_photo
     )
 
-    output = BytesIO()
-
-    merged_image.save(
-        output,
-        format="JPEG",
-        quality=95
-    )
-
-    set_image(
+    set_pillow_image(
         context,
         merged_photo,
-        output.getvalue()
+        merged_image
     )
 
     merged_photo.setdefault(

@@ -1,5 +1,4 @@
 from datetime import date, datetime
-from io import BytesIO
 import re
 
 from PIL import (
@@ -10,8 +9,8 @@ from PIL import (
 )
 
 from util.image import (
-    get_image,
-    set_image,
+    get_pillow_image,
+    set_pillow_image,
 )
 
 
@@ -747,62 +746,6 @@ def draw_annotation(
     )
 
 
-def get_source_image(
-    context: dict,
-    photo: dict
-) -> Image.Image:
-    """
-    Return the current image from the shared
-    in-memory image cache as a PIL image.
-
-    The source file is loaded by get_image()
-    only if it has not already been cached.
-    """
-    image_data = get_image(
-        context,
-        photo
-    )
-
-    with Image.open(
-        image_data
-    ) as image:
-        result = image.convert(
-            "RGB"
-        ).copy()
-
-    image_data.seek(
-        0
-    )
-
-    return result
-
-
-def store_image(
-    context: dict,
-    photo: dict,
-    image: Image.Image
-) -> None:
-    """
-    Encode a PIL image and replace the current
-    cached image contents.
-
-    No data is written to disk.
-    """
-    output = BytesIO()
-
-    image.save(
-        output,
-        format="JPEG",
-        quality=95
-    )
-
-    set_image(
-        context,
-        photo,
-        output.getvalue()
-    )
-
-
 def process(
     context: dict,
     config: dict
@@ -815,8 +758,8 @@ def process(
         photos[].derived
         photos[].annotation
 
-    Pixel changes are written to the shared
-    in-memory image cache through set_image().
+    Pixel changes are written through
+    util.image.
 
     This module writes no files.
     """
@@ -861,7 +804,7 @@ def process(
             )
         )
 
-        image = get_source_image(
+        image = get_pillow_image(
             context,
             photo
         )
@@ -874,7 +817,7 @@ def process(
             )
         )
 
-        store_image(
+        set_pillow_image(
             context,
             photo,
             annotated_image

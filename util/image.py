@@ -151,3 +151,100 @@ def get_photo_datetime(
         "Unsupported photo.taken_time "
         f"value: {value!r}"
     )
+
+def get_pillow_image(
+    context: dict,
+    photo: dict
+) -> Image.Image:
+    """
+    Return the current in-memory image as a Pillow Image.
+
+    Image bytes are obtained only through get_image().
+    The returned image is detached from the underlying
+    BytesIO object and may be safely modified by callers.
+    """
+    image_data = get_image(
+        context,
+        photo
+    )
+
+    with Image.open(
+        image_data
+    ) as image:
+        result = image.convert(
+            "RGB"
+        ).copy()
+
+    image_data.seek(0)
+
+    return result
+
+
+def set_pillow_image(
+    context: dict,
+    photo: dict,
+    image: Image.Image,
+    quality: int = 95
+) -> None:
+    """
+    Encode a Pillow Image as JPEG and replace the current
+    in-memory image through set_image().
+
+    Nothing is written to disk.
+    """
+    output = BytesIO()
+
+    image.save(
+        output,
+        format="JPEG",
+        quality=quality
+    )
+
+    set_image(
+        context,
+        photo,
+        output.getvalue()
+    )
+
+def write_image(
+        context: dict,
+        photo: dict,
+        output_path: Path,
+        exif: Image.Exif | None = None,
+        quality: int = 95
+) -> None:
+    """
+    Write the current in-memory image to disk.
+
+    If EXIF metadata is supplied, the current image is decoded
+    through get_pillow_image() and re-encoded as JPEG with the
+    supplied EXIF metadata.
+
+    If no EXIF metadata is supplied, the current cached JPEG byte
+    stream is written directly without recompressing the image.
+
+    This function is intended for use by the export stage.
+    """
+    if exif is not None:
+        image = get_pillow_image(
+            context,
+            photo
+        )
+
+        image.save(
+            output_path,
+            format="JPEG",
+            quality=quality,
+            exif=exif
+        )
+
+        return
+
+    image_data = get_image(
+        context,
+        photo
+    )
+
+    output_path.write_bytes(
+        image_data.getvalue()
+    )

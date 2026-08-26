@@ -50,6 +50,7 @@ pipeline:
     module: merge
     enabled: true
     max_aspect_ratio: 0.80
+    report: true
     outputs:
       - photos
       - photos[].processing.merge_portrait

@@ -64,7 +64,6 @@ A photo record may contain:
 ```text
 source
 metadata.canonical
-image
 derived
 annotation
 processing
@@ -94,18 +93,6 @@ The canonical capture time is:
 metadata.canonical.photo.taken_time
 ```
 
-### `image`
-
-When present:
-
-```python
-photo["image"]
-```
-
-contains the current pixel-modified Pillow `Image`.
-
-Pixel-processing stages should use this image in preference to reopening the original source image.
-
 ### `derived`
 
 Contains values calculated from canonical metadata for later processing.
@@ -122,46 +109,91 @@ Each stage owns its own namespace:
 
 ```text
 processing.strip
-processing.pack
+processing.merge
 processing.export
 ```
 
 A stage should not modify processing information owned by another stage.
 
-## 5. Image State
+## 5. Image State and API
 
-Photo Ann supports two forms of in-memory image state.
+Image state is managed centrally by `util.image`.
 
-### JPEG Byte State
+Pipeline modules must not directly open source image files, read image bytes from disk, access the internal image cache, decode JPEG data, or encode JPEG data.
 
-The current JPEG byte stream is accessed through:
+Modules access image state through the `util.image` API.
+
+### JPEG Byte Access
 
 ```python
 get_image(context, photo)
+```
+
+returns the current JPEG byte stream as an in-memory `BytesIO` object.
+
+The source image is loaded from `source.image_path` on first access and cached in the shared context. Subsequent accesses use the cached representation.
+
+```python
 set_image(context, photo, data)
 ```
 
-`get_image()` loads `source.image_path` from disk on first access and caches the resulting `BytesIO` object in the shared context.
+replaces the current cached JPEG byte stream.
 
-Subsequent accesses use the cached representation.
+These functions are appropriate for metadata-only transformations that should preserve compressed pixel data.
 
-`set_image()` replaces the cached byte stream in memory.
+### Pillow Image Access
 
-This representation allows metadata-only transformations to modify JPEG metadata while preserving compressed image data.
-
-### Pixel Image State
-
-Stages that modify image pixels may place a Pillow image in:
+Pixel-processing stages use:
 
 ```python
-photo["image"]
+get_pillow_image(context, photo)
 ```
 
-Once present, this represents the current pixel state of the photo.
+to obtain the current image as a Pillow `Image`.
 
-Subsequent pixel-processing stages should operate on this image rather than reopening the original source image.
+After modifying the pixels, the stage uses:
 
-This allows transformations to accumulate through the pipeline without intermediate files.
+```python
+set_pillow_image(context, photo, image)
+```
+
+to replace the current image state.
+
+The conversion between JPEG bytes and Pillow images is therefore encapsulated within `util.image`.
+
+### Image Dimensions
+
+Stages that only require image dimensions use:
+
+```python
+get_photo_dimensions(context, photo)
+```
+
+rather than opening or decoding image data themselves.
+
+### Canonical Photo Time
+
+Canonical capture time is normalized through:
+
+```python
+get_photo_datetime(photo)
+```
+
+Stages requiring a `datetime` representation of `metadata.canonical.photo.taken_time` should use this function rather than independently parsing the canonical value.
+
+### Image Export
+
+Final image creation is performed through:
+
+```python
+write_image(context, photo, output_path, ...)
+```
+
+This function is intended for the export stage.
+
+It writes the current in-memory image state to the requested output path and handles any required image encoding.
+
+Only the export stage should use this API to create final processed image files.
 
 ## 6. Photo Collection Transformations
 
@@ -169,7 +201,7 @@ Most stages modify individual records in `context["photos"]`.
 
 A stage may also transform the collection itself.
 
-For example, a packing stage may combine several input photos into one output frame. In this case the stage may replace multiple source photo records with a new logical photo record representing the packed frame.
+For example, a packing or merging stage may combine several input photos into one output frame. In this case the stage may replace multiple source photo records with a new logical photo record representing the combined frame.
 
 The stage then replaces:
 
@@ -227,19 +259,11 @@ Reports are diagnostic only and do not alter pipeline state.
 
 Pipeline processing is performed in memory.
 
-Stages may read source images when necessary, but processing stages do not write processed photos to disk.
+Stages may read non-image source data such as metadata when necessary, but processing stages do not directly read source image data or write processed photos to disk.
 
-The export stage is responsible for writing the final photo collection to the configured output directory.
+Source image access is performed through `util.image`, which loads and caches image data as required.
 
-If a photo contains:
-
-```python
-photo["image"]
-```
-
-export writes that processed Pillow image and reconstructs required EXIF metadata from canonical metadata.
-
-Otherwise, export may write the current cached JPEG byte stream directly without recompressing the image.
+The export stage is responsible for writing the final photo collection to the configured output directory through `write_image()`.
 
 ## 10. Pipeline Design Principles
 
@@ -247,9 +271,10 @@ Pipeline modules should follow these principles:
 
 * Operate through the shared context.
 * Use canonical metadata rather than source-specific metadata where available.
+* Access image state only through `util.image`.
 * Perform transformations in memory.
 * Preserve the results of earlier processing stages.
 * Store stage-specific state under `processing.<stage>`.
 * Avoid assumptions about stages that occur after the current stage except for documented pipeline contracts.
 * Allow transformed photo collections to continue through the same downstream pipeline.
-* Leave creation of final files to the export stage.
+* Leave creation of final image files to the export stage.

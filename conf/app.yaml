@@ -1,0 +1,313 @@
+pipeline:
+
+  read_google_photos:
+    module: google
+    enabled: true
+    report: true
+    report_metadata: true
+
+    file_types:
+      - jpg
+      - jpeg
+
+    outputs:
+      - photos
+      - photos[].metadata.canonical
+
+  strip_metadata:
+    module: strip
+    enabled: true
+    report: true
+
+    metadata:
+      - picasa
+      - picasa_xmp
+      - legacy_exif_thumbnail
+
+    outputs:
+      - photos[].processing.strip
+
+  draw_annotations:
+    module: annotation
+    enabled: false
+    report: true
+
+    font:
+      type: Helvetica
+      height_fraction: 0.045
+      size: 48
+      text_color: black
+      bg_color: white
+      bg_opacity: 0.50
+      placement: LL
+
+    outputs:
+      - photos[].derived
+      - photos[].image
+      - photos[].annotation
+
+  pack_frames:
+    module: pack
+    enabled: true
+    report: true
+
+    grouping:
+      max_day_gap: 1
+      max_photos_per_frame: 6
+
+      discovery:
+        center_on_each_photo: true
+        search_backward: true
+        search_forward: true
+        assign_during_discovery: false
+
+      assignment:
+        photo_count_order: descending
+        prefer_fewest_overlaps: true
+        recalculate_overlaps: true
+
+    packing:
+      photo_order: largest_dimension
+      crop: false
+      allow_downscale: false
+      upscale_to_cell: true
+
+    fill:
+      method: mirror
+      blur_radius: 20
+
+    layouts:
+
+      1:
+        - name: full
+          cells:
+            - x: 0
+              y: 0
+              width: 1.0
+              height: 1.0
+
+      2:
+        - name: two_tall
+          cells:
+            - x: 0
+              y: 0
+              width: 0.5
+              height: 1.0
+            - x: 0.5
+              y: 0
+              width: 0.5
+              height: 1.0
+
+        - name: two_wide
+          cells:
+            - x: 0
+              y: 0
+              width: 1.0
+              height: 0.5
+            - x: 0
+              y: 0.5
+              width: 1.0
+              height: 0.5
+
+      3:
+        - name: three_tall
+          cells:
+            - x: 0
+              y: 0
+              width: 0.3333
+              height: 1.0
+            - x: 0.3333
+              y: 0
+              width: 0.3333
+              height: 1.0
+            - x: 0.6667
+              y: 0
+              width: 0.3333
+              height: 1.0
+
+        - name: three_wide
+          cells:
+            - x: 0
+              y: 0
+              width: 1.0
+              height: 0.3333
+            - x: 0
+              y: 0.3333
+              width: 1.0
+              height: 0.3333
+            - x: 0
+              y: 0.6667
+              width: 1.0
+              height: 0.3333
+
+        - name: three_split
+          cells:
+            - x: 0
+              y: 0
+              width: 0.5
+              height: 1.0
+            - x: 0.5
+              y: 0
+              width: 0.5
+              height: 0.5
+            - x: 0.5
+              y: 0.5
+              width: 0.5
+              height: 0.5
+
+      4:
+        - name: four_grid
+          cells:
+            - x: 0
+              y: 0
+              width: 0.5
+              height: 0.5
+            - x: 0.5
+              y: 0
+              width: 0.5
+              height: 0.5
+            - x: 0
+              y: 0.5
+              width: 0.5
+              height: 0.5
+            - x: 0.5
+              y: 0.5
+              width: 0.5
+              height: 0.5
+
+      5:
+        - name: three_top_two_bottom
+          cells:
+            - x: 0
+              y: 0
+              width: 0.3333
+              height: 0.5
+            - x: 0.3333
+              y: 0
+              width: 0.3333
+              height: 0.5
+            - x: 0.6667
+              y: 0
+              width: 0.3333
+              height: 0.5
+            - x: 0
+              y: 0.5
+              width: 0.5
+              height: 0.5
+            - x: 0.5
+              y: 0.5
+              width: 0.5
+              height: 0.5
+
+        - name: two_top_three_bottom
+          cells:
+            - x: 0
+              y: 0
+              width: 0.5
+              height: 0.5
+            - x: 0.5
+              y: 0
+              width: 0.5
+              height: 0.5
+            - x: 0
+              y: 0.5
+              width: 0.3333
+              height: 0.5
+            - x: 0.3333
+              y: 0.5
+              width: 0.3333
+              height: 0.5
+            - x: 0.6667
+              y: 0.5
+              width: 0.3333
+              height: 0.5
+
+        - name: one_plus_four
+          cells:
+            - x: 0
+              y: 0
+              width: 0.5
+              height: 1.0
+            - x: 0.5
+              y: 0
+              width: 0.25
+              height: 0.5
+            - x: 0.75
+              y: 0
+              width: 0.25
+              height: 0.5
+            - x: 0.5
+              y: 0.5
+              width: 0.25
+              height: 0.5
+            - x: 0.75
+              y: 0.5
+              width: 0.25
+              height: 0.5
+
+      6:
+        - name: three_by_two
+          cells:
+            - x: 0
+              y: 0
+              width: 0.3333
+              height: 0.5
+            - x: 0.3333
+              y: 0
+              width: 0.3333
+              height: 0.5
+            - x: 0.6667
+              y: 0
+              width: 0.3333
+              height: 0.5
+            - x: 0
+              y: 0.5
+              width: 0.3333
+              height: 0.5
+            - x: 0.3333
+              y: 0.5
+              width: 0.3333
+              height: 0.5
+            - x: 0.6667
+              y: 0.5
+              width: 0.3333
+              height: 0.5
+
+        - name: two_by_three
+          cells:
+            - x: 0
+              y: 0
+              width: 0.5
+              height: 0.3333
+            - x: 0.5
+              y: 0
+              width: 0.5
+              height: 0.3333
+            - x: 0
+              y: 0.3333
+              width: 0.5
+              height: 0.3333
+            - x: 0.5
+              y: 0.3333
+              width: 0.5
+              height: 0.3333
+            - x: 0
+              y: 0.6667
+              width: 0.5
+              height: 0.3333
+            - x: 0.5
+              y: 0.6667
+              width: 0.5
+              height: 0.3333
+
+    outputs:
+      - photos
+      - photos[].processing.pack
+
+  export_photos:
+    module: export
+    enabled: false
+    report: true
+
+    outputs:
+      - photos[].processing.export

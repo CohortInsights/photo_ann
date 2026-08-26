@@ -1,0 +1,27 @@
+pipeline:
+
+  read_google_photos:
+    input_directory: /Users/rogerchylla/Downloads/Misty
+
+  draw_annotations:
+    format: "{photo.month_year} Misty: {derived.misty_age}"
+
+    derived:
+      misty_age:
+        type: age
+        birthdate: 2001-07-15
+        source_date: photo.taken_time
+
+    fields:
+      - photo.month_year
+      - derived.misty_age
+
+  pack_frames:
+    frame:
+      min_width: 1600
+      min_height: 1200
+      aspect_ratio: 4:3
+
+  export_photos:
+    file_prefix: P{index:03d}_
+    output_directory: /Users/rogerchylla/Downloads/Misty/output

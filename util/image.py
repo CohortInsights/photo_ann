@@ -43,22 +43,52 @@ def get_photo_dimensions(
 
     return dimensions
 
-def get_image(context: dict, photo: dict) -> BytesIO:
+
+def get_image(
+    context: dict,
+    photo: dict
+) -> BytesIO:
     """
-    Return the current in-memory image for a photo.
+    Return the current image as an in-memory JPEG byte stream.
 
     The source image is loaded from disk only on first access.
-    Subsequent callers receive the same cached BytesIO object.
 
-    Pipeline modules may modify the cached object in memory.
+    If the current image state is a Pillow Image, JPEG bytes are
+    materialized on demand and cached.
+
     No data is written to disk by this function.
     """
+    processed_image = photo.get(
+        "image"
+    )
+
     image_path = photo["source"]["image_path"]
 
     cache = context.setdefault(
         "image_cache",
         {}
     )
+
+    if isinstance(
+        processed_image,
+        Image.Image
+    ):
+        output = BytesIO()
+
+        processed_image.save(
+            output,
+            format="JPEG",
+            quality=photo.get(
+                "_image_quality",
+                95,
+            ),
+        )
+
+        output.seek(0)
+
+        cache[image_path] = output
+
+        return output
 
     if image_path not in cache:
         cache[image_path] = BytesIO(
@@ -70,21 +100,48 @@ def get_image(context: dict, photo: dict) -> BytesIO:
 
     return image
 
+
 def set_image(
     context: dict,
     photo: dict,
     data: bytes
 ) -> BytesIO:
     """
-    Replace the current cached image contents.
+    Replace the current image with JPEG byte data.
 
-    The existing BytesIO object is reused.
+    Any cached Pillow representation is invalidated because
+    the byte representation is now the current image state.
+
     Nothing is written to disk.
     """
-    image = get_image(
-        context,
-        photo
+    #
+    # A byte-level transformation supersedes any
+    # Pillow representation of the image.
+    #
+    photo.pop(
+        "image",
+        None,
     )
+
+    photo.pop(
+        "_image_quality",
+        None,
+    )
+
+    image_path = photo["source"]["image_path"]
+
+    cache = context.setdefault(
+        "image_cache",
+        {}
+    )
+
+    image = cache.get(
+        image_path
+    )
+
+    if image is None:
+        image = BytesIO()
+        cache[image_path] = image
 
     image.seek(0)
     image.truncate(0)
@@ -92,6 +149,7 @@ def set_image(
     image.seek(0)
 
     return image
+
 
 def get_photo_datetime(
     photo: dict
@@ -152,17 +210,33 @@ def get_photo_datetime(
         f"value: {value!r}"
     )
 
+
 def get_pillow_image(
     context: dict,
     photo: dict
 ) -> Image.Image:
     """
-    Return the current in-memory image as a Pillow Image.
+    Return the current image as a Pillow Image.
 
-    Image bytes are obtained only through get_image().
-    The returned image is detached from the underlying
-    BytesIO object and may be safely modified by callers.
+    If a Pillow representation already exists, it is used
+    directly without JPEG encoding or decoding.
+
+    Otherwise the current JPEG byte stream is obtained through
+    get_image() and decoded.
+
+    The returned image is a copy and may be safely modified
+    by the caller.
     """
+    processed_image = photo.get(
+        "image"
+    )
+
+    if isinstance(
+        processed_image,
+        Image.Image
+    ):
+        return processed_image.copy()
+
     image_data = get_image(
         context,
         photo
@@ -187,43 +261,48 @@ def set_pillow_image(
     quality: int = 95
 ) -> None:
     """
-    Encode a Pillow Image as JPEG and replace the current
-    in-memory image through set_image().
+    Replace the current image state with a Pillow Image.
+
+    The image remains uncompressed in memory. JPEG encoding is
+    deferred until JPEG byte access or final image export is
+    actually required.
 
     Nothing is written to disk.
     """
-    output = BytesIO()
-
-    image.save(
-        output,
-        format="JPEG",
-        quality=quality
+    photo["image"] = (
+        image.convert("RGB")
+        if image.mode != "RGB"
+        else image.copy()
     )
 
-    set_image(
-        context,
-        photo,
-        output.getvalue()
-    )
+    #
+    # Preserve the requested JPEG quality in case the
+    # image later needs to be materialized as JPEG bytes.
+    #
+    photo["_image_quality"] = quality
+
 
 def write_image(
-        context: dict,
-        photo: dict,
-        output_path: Path,
-        exif: Image.Exif | None = None,
-        quality: int = 95
+    context: dict,
+    photo: dict,
+    output_path: Path,
+    exif: Image.Exif | None = None,
+    quality: int = 95
 ) -> None:
     """
     Write the current in-memory image to disk.
 
-    If EXIF metadata is supplied, the current image is decoded
-    through get_pillow_image() and re-encoded as JPEG with the
+    If EXIF metadata is supplied, the current image is obtained
+    through get_pillow_image() and encoded as JPEG with the
     supplied EXIF metadata.
 
-    If no EXIF metadata is supplied, the current cached JPEG byte
-    stream is written directly without recompressing the image.
+    If no EXIF metadata is supplied, the current JPEG byte
+    representation is written directly. If the current image
+    exists only as a Pillow Image, get_image() materializes the
+    JPEG representation on demand.
 
-    This function is intended for use by the export stage.
+    This function is intended for use by a terminal image
+    export stage.
     """
     if exif is not None:
         image = get_pillow_image(

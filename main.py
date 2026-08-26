@@ -1,5 +1,6 @@
 import argparse
 import importlib
+import time
 from copy import deepcopy
 from pathlib import Path
 
@@ -302,9 +303,22 @@ def run_pipeline(
             f"Running pipeline stage: {stage_name}"
         )
 
+        start_time = time.perf_counter()
+
         module.process(
             context,
             stage_config
+        )
+
+        elapsed_time = (
+                time.perf_counter()
+                - start_time
+        )
+
+        print(
+            f"Completed pipeline stage: "
+            f"{stage_name} "
+            f"({elapsed_time:.2f} seconds)"
         )
 
         outputs = stage_config.get(

@@ -1,8 +1,18 @@
 from datetime import date, datetime
-from pathlib import Path
+from io import BytesIO
 import re
 
-from PIL import Image, ImageColor, ImageDraw, ImageFont
+from PIL import (
+    Image,
+    ImageColor,
+    ImageDraw,
+    ImageFont,
+)
+
+from util.image import (
+    get_image,
+    set_image,
+)
 
 
 VALID_PLACEMENTS = {
@@ -27,27 +37,44 @@ def resolve_value(
     value = data
 
     for part in path.split("."):
-        value = value[part]
+        value = value[
+            part
+        ]
 
     return value
 
 
-def parse_date(value) -> date:
+def parse_date(
+    value
+) -> date:
     """
-    Convert supported date representations to a date.
+    Convert supported date representations
+    to a date.
     """
-    if isinstance(value, datetime):
+    if isinstance(
+        value,
+        datetime
+    ):
         return value.date()
 
-    if isinstance(value, date):
+    if isinstance(
+        value,
+        date
+    ):
         return value
 
-    if isinstance(value, (int, float)):
+    if isinstance(
+        value,
+        (int, float)
+    ):
         return datetime.fromtimestamp(
             value
         ).date()
 
-    if isinstance(value, str):
+    if isinstance(
+        value,
+        str
+    ):
         value = value.strip()
 
         #
@@ -55,13 +82,18 @@ def parse_date(value) -> date:
         #
         if value.isdigit():
             return datetime.fromtimestamp(
-                int(value)
+                int(
+                    value
+                )
             ).date()
 
         #
-        # ISO timestamps from Google commonly end in Z.
+        # ISO timestamps from Google commonly
+        # end in Z.
         #
-        if value.endswith("Z"):
+        if value.endswith(
+            "Z"
+        ):
             value = (
                 value[:-1]
                 + "+00:00"
@@ -125,7 +157,10 @@ def calculate_age(
         - birthdate.month
     )
 
-    if photo_date.day < birthdate.day:
+    if (
+        photo_date.day
+        < birthdate.day
+    ):
         months -= 1
 
     if months < 0:
@@ -154,7 +189,9 @@ def calculate_age(
         if months == 1:
             return "1 month"
 
-        return f"{months} months"
+        return (
+            f"{months} months"
+        )
 
     #
     # Between one and two years:
@@ -180,12 +217,14 @@ def build_derived_values(
     """
     derived = {}
 
-    for name, derived_config in (
-        config.get(
-            "derived",
-            {}
-        ).items()
-    ):
+    for (
+        name,
+        derived_config
+    ) in config.get(
+        "derived",
+        {}
+    ).items():
+
         derived_type = (
             derived_config.get(
                 "type"
@@ -210,11 +249,11 @@ def build_derived_values(
                 source_date_path
             )
 
-            derived[name] = (
-                calculate_age(
-                    birthdate,
-                    source_date
-                )
+            derived[
+                name
+            ] = calculate_age(
+                birthdate,
+                source_date
             )
 
         else:
@@ -227,7 +266,9 @@ def build_derived_values(
     return derived
 
 
-def month_year(value) -> str:
+def month_year(
+    value
+) -> str:
     """
     Convert a date value to display form.
 
@@ -256,7 +297,10 @@ def resolve_annotation_value(
     presentation field derived from
     photo.taken_time.
     """
-    if field_name == "photo.month_year":
+    if (
+        field_name
+        == "photo.month_year"
+    ):
         taken_time = resolve_value(
             canonical,
             "photo.taken_time"
@@ -296,9 +340,13 @@ def format_annotation(
     with their resolved values.
     """
 
-    def replace(match):
+    def replace(
+        match
+    ):
         field_name = (
-            match.group(1).strip()
+            match.group(
+                1
+            ).strip()
         )
 
         value = (
@@ -309,7 +357,9 @@ def format_annotation(
             )
         )
 
-        return str(value)
+        return str(
+            value
+        )
 
     return re.sub(
         r"\{([^{}]+)\}",
@@ -402,9 +452,10 @@ def get_text_position(
         TL  top left
         TR  top right
     """
-    image_width, image_height = (
-        image_size
-    )
+    (
+        image_width,
+        image_height
+    ) = image_size
 
     text_width = (
         text_bbox[2]
@@ -492,7 +543,9 @@ def draw_annotation(
     consistent across resolutions.
     """
     font_type = (
-        font_config["type"]
+        font_config[
+            "type"
+        ]
     )
 
     height_fraction = float(
@@ -597,7 +650,12 @@ def draw_annotation(
     overlay = Image.new(
         "RGBA",
         base.size,
-        (0, 0, 0, 0)
+        (
+            0,
+            0,
+            0,
+            0
+        )
     )
 
     draw = ImageDraw.Draw(
@@ -605,7 +663,10 @@ def draw_annotation(
     )
 
     text_bbox = draw.textbbox(
-        (0, 0),
+        (
+            0,
+            0
+        ),
         text,
         font=font
     )
@@ -687,49 +748,59 @@ def draw_annotation(
 
 
 def get_source_image(
+    context: dict,
     photo: dict
 ) -> Image.Image:
     """
-    Obtain the image to annotate.
+    Return the current image from the shared
+    in-memory image cache as a PIL image.
 
-    If an earlier pipeline stage has
-    already supplied an in-memory PIL
-    image, use it.
-
-    Otherwise open the source image.
+    The source file is loaded by get_image()
+    only if it has not already been cached.
     """
-    existing_image = (
-        photo.get(
-            "image"
-        )
+    image_data = get_image(
+        context,
+        photo
     )
-
-    if isinstance(
-        existing_image,
-        Image.Image
-    ):
-        return (
-            existing_image.copy()
-        )
-
-    source = photo["source"]
-
-    image_path = (
-        source.get(
-            "image_path"
-        )
-    )
-
-    if not image_path:
-        raise ValueError(
-            "Photo does not contain "
-            "source.image_path"
-        )
 
     with Image.open(
-        Path(image_path)
+        image_data
     ) as image:
-        return image.copy()
+        result = image.convert(
+            "RGB"
+        ).copy()
+
+    image_data.seek(
+        0
+    )
+
+    return result
+
+
+def store_image(
+    context: dict,
+    photo: dict,
+    image: Image.Image
+) -> None:
+    """
+    Encode a PIL image and replace the current
+    cached image contents.
+
+    No data is written to disk.
+    """
+    output = BytesIO()
+
+    image.save(
+        output,
+        format="JPEG",
+        quality=95
+    )
+
+    set_image(
+        context,
+        photo,
+        output.getvalue()
+    )
 
 
 def process(
@@ -737,17 +808,17 @@ def process(
     config: dict
 ) -> None:
     """
-    Apply configured annotations to
-    every photo.
+    Apply configured annotations to every photo.
 
     Declared outputs:
 
         photos[].derived
-        photos[].image
         photos[].annotation
 
-    This module performs all processing
-    in memory and writes no files.
+    Pixel changes are written to the shared
+    in-memory image cache through set_image().
+
+    This module writes no files.
     """
     photos = context.get(
         "photos",
@@ -755,11 +826,15 @@ def process(
     )
 
     format_string = (
-        config["format"]
+        config[
+            "format"
+        ]
     )
 
     font_config = (
-        config["font"]
+        config[
+            "font"
+        ]
     )
 
     for photo in photos:
@@ -778,16 +853,17 @@ def process(
             )
         )
 
-        text = format_annotation(
-            format_string,
-            canonical,
-            derived
+        text = (
+            format_annotation(
+                format_string,
+                canonical,
+                derived
+            )
         )
 
-        image = (
-            get_source_image(
-                photo
-            )
+        image = get_source_image(
+            context,
+            photo
         )
 
         annotated_image = (
@@ -798,15 +874,19 @@ def process(
             )
         )
 
-        photo["derived"] = (
-            derived
-        )
-
-        photo["image"] = (
+        store_image(
+            context,
+            photo,
             annotated_image
         )
 
-        photo["annotation"] = {
+        photo[
+            "derived"
+        ] = derived
+
+        photo[
+            "annotation"
+        ] = {
             "text": text,
             "placement": (
                 font_config[

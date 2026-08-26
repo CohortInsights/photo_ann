@@ -16,12 +16,6 @@ pipeline:
       - photo.month_year
       - derived.misty_age
 
-  pack_frames:
-    frame:
-      min_width: 1600
-      min_height: 1200
-      aspect_ratio: 4:3
-
   export_photos:
     file_prefix: P{index:03d}_
     output_directory: /Users/rogerchylla/Downloads/Misty/output

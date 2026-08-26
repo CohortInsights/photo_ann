@@ -153,3 +153,17 @@ def process(context: dict, config: dict) -> None:
 
     if config.get("report_metadata", False):
         report_metadata_completeness(photos)
+
+    photos.sort(
+        key=lambda photo: int(
+            photo[
+                "metadata"
+            ][
+                "canonical"
+            ][
+                "photo"
+            ][
+                "taken_time"
+            ]
+        )
+    )

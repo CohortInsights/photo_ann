@@ -1,6 +1,12 @@
 from copy import deepcopy
+from io import BytesIO
 
 from PIL import Image
+
+from util.image import (
+    get_image,
+    set_image,
+)
 
 
 def process(
@@ -8,14 +14,16 @@ def process(
     config: dict
 ) -> None:
     """
-    Merge strongly portrait-oriented photos into landscape composites.
+    Merge strongly portrait-oriented photos into
+    landscape composites.
 
-    Portrait candidates are paired in their existing order. Each pair is
-    resized to the larger image height while preserving aspect ratio, then
+    Portrait candidates are paired in their existing
+    order. Each pair is resized to the larger image
+    height while preserving aspect ratio, then
     stitched side-by-side.
 
-    If there is an odd number of portrait candidates, the final unmatched
-    portrait is left unchanged.
+    If there is an odd number of portrait candidates,
+    the final unmatched portrait is left unchanged.
 
     All processing is performed in memory.
     """
@@ -33,23 +41,25 @@ def process(
 
     candidates = []
 
-    for index, photo in enumerate(photos):
-        image = photo.get(
-            "image"
+    for index, photo in enumerate(
+        photos
+    ):
+        image_data = get_image(
+            context,
+            photo
         )
 
-        if not isinstance(
-            image,
-            Image.Image
-        ):
-            raise ValueError(
-                "merge requires photo.image "
-                "to contain a PIL image"
-            )
+        with Image.open(
+            image_data
+        ) as image:
+            width = image.width
+            height = image.height
+
+        image_data.seek(0)
 
         aspect_ratio = (
-            image.width
-            / image.height
+            width
+            / height
         )
 
         photo.setdefault(
@@ -100,11 +110,10 @@ def process(
             candidates[i + 1]
         )
 
-        merged_photo = (
-            merge_pair(
-                photos[left_index],
-                photos[right_index]
-            )
+        merged_photo = merge_pair(
+            context,
+            photos[left_index],
+            photos[right_index]
         )
 
         replacements[
@@ -126,11 +135,20 @@ def process(
             ]
         )
 
-        image = (
-            unmatched_photo[
-                "image"
-            ]
+        image_data = get_image(
+            context,
+            unmatched_photo
         )
+
+        with Image.open(
+            image_data
+        ) as image:
+            aspect_ratio = (
+                image.width
+                / image.height
+            )
+
+        image_data.seek(0)
 
         unmatched_photo[
             "processing"
@@ -138,10 +156,7 @@ def process(
             "merge_portrait"
         ] = {
             "status": "unmatched",
-            "aspect_ratio": (
-                image.width
-                / image.height
-            ),
+            "aspect_ratio": aspect_ratio,
         }
 
     merged_photos = []
@@ -164,50 +179,62 @@ def process(
                 photo
             )
 
-    context["photos"] = (
-        merged_photos
-    )
+    context[
+        "photos"
+    ] = merged_photos
 
 
 def merge_pair(
+    context: dict,
     left_photo: dict,
     right_photo: dict
 ) -> dict:
     """
     Merge two photos horizontally.
 
-    The smaller image is upsampled to
-    the height of the larger image.
+    The smaller image is upsampled to the height
+    of the larger image.
     """
-    left_image = (
-        left_photo[
-            "image"
-        ]
+    left_data = get_image(
+        context,
+        left_photo
     )
 
-    right_image = (
-        right_photo[
-            "image"
-        ]
+    right_data = get_image(
+        context,
+        right_photo
     )
+
+    with Image.open(
+        left_data
+    ) as image:
+        left_image = image.convert(
+            "RGB"
+        ).copy()
+
+    with Image.open(
+        right_data
+    ) as image:
+        right_image = image.convert(
+            "RGB"
+        ).copy()
+
+    left_data.seek(0)
+    right_data.seek(0)
 
     target_height = max(
         left_image.height,
         right_image.height
     )
 
-    left_image = (
-        resize_to_height(
-            left_image,
-            target_height
-        )
+    left_image = resize_to_height(
+        left_image,
+        target_height
     )
 
-    right_image = (
-        resize_to_height(
-            right_image,
-            target_height
-        )
+    right_image = resize_to_height(
+        right_image,
+        target_height
     )
 
     merged_width = (
@@ -240,8 +267,18 @@ def merge_pair(
         left_photo
     )
 
-    merged_photo["image"] = (
-        merged_image
+    output = BytesIO()
+
+    merged_image.save(
+        output,
+        format="JPEG",
+        quality=95
+    )
+
+    set_image(
+        context,
+        merged_photo,
+        output.getvalue()
     )
 
     merged_photo.setdefault(
@@ -272,8 +309,8 @@ def resize_to_height(
     target_height: int
 ) -> Image.Image:
     """
-    Resize an image to the requested
-    height while preserving aspect ratio.
+    Resize an image to the requested height while
+    preserving aspect ratio.
     """
     if (
         image.height

@@ -3,6 +3,16 @@ pipeline:
   read_google_photos:
     input_directory: /Users/rogerchylla/Downloads/Misty
 
+  pack_photos:
+    module: pack
+    enabled: true
+    report: true
+    minimum_scaling: 0.50
+
+    frame:
+      width: 1600
+      height: 1200
+
   draw_annotations:
     format: "{photo.month_year} Misty: {derived.misty_age}"
 

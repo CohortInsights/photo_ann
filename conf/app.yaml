@@ -31,10 +31,23 @@ pipeline:
     module: pack
     enabled: false
     report: true
+    max_crop_fraction: 0.05
+    minimum_scaling: 0.80
+
+    fill:
+      border: balanced
+      method: mirror-image
+      blur: true
+
+    ar:
+      extreme_portrait_max: 0.5
+      portrait_max: 0.8
+      landscape_min: 1.2
+      extreme_landscape_min: 2.0
 
   draw_annotations:
     module: annotation
-    enabled: true
+    enabled: false
     report: true
 
     font:
@@ -61,7 +74,7 @@ pipeline:
 
   export_photos:
     module: export
-    enabled: true
+    enabled: false
     report: true
 
     outputs:

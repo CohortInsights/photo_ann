@@ -10,6 +10,7 @@ pipeline:
       height: 2160
 
   draw_annotations:
+    enabled: true
     format: "{photo.month_year} Misty: {derived.misty_age}"
 
     derived:
@@ -27,14 +28,14 @@ pipeline:
 
   create_video:
     module: video
-    enabled: false
+    enabled: true
     report: true
 
     output_file: /Users/rogerchylla/Downloads/Misty/misty_4K.mp4
-    fps: 30
+    fps: 15
     codec: mp4v
-    frame_duration: 5.0
+    frame_duration: 10
 
     transition:
       type: cross_dissolve
-      duration: 1.0
+      fraction_duration: 0.20

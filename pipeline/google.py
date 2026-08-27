@@ -2,7 +2,44 @@ import json
 from pathlib import Path
 
 from util.image import get_photo_datetime
+from PIL import Image
 
+def find_effective_image_file(
+    image_path: Path
+) -> Path:
+    edited_path = image_path.with_name(
+        image_path.stem
+        + "-edited"
+        + image_path.suffix
+    )
+
+    if edited_path.exists():
+        return edited_path
+
+    return image_path
+
+def report_crop_metadata(path: Path) -> None:
+    with Image.open(path) as image:
+        print(f"\n{path.name}")
+        print(f"  size: {image.size}")
+
+        exif = image.getexif()
+
+        for key, value in exif.items():
+            name = str(key).lower()
+
+            if "crop" in name:
+                print(f"  EXIF {key}: {value}")
+
+        for key, value in image.info.items():
+            key_lower = str(key).lower()
+
+            if (
+                "xmp" in key_lower
+                or "crop" in key_lower
+                or key_lower == "xml"
+            ):
+                print(f"  INFO {key}: {value}")
 
 def parse_canonical(metadata: dict) -> dict:
     geo = metadata.get("geoData", {})
@@ -165,6 +202,7 @@ def report_metadata_completeness(
         )
 
 
+
 def process(
     context: dict,
     config: dict
@@ -198,6 +236,17 @@ def process(
         if extension not in file_types:
             continue
 
+        #
+        # Google Takeout may export an edited rendition as
+        # "<original>-edited.jpg".  Do not treat that as a
+        # separate logical photo.  The original file is the
+        # one associated with the Google JSON sidecar.
+        #
+        if path.stem.lower().endswith(
+            "-edited"
+        ):
+            continue
+
         metadata_path = find_metadata_file(
             path
         )
@@ -217,10 +266,31 @@ def process(
             google_metadata
         )
 
+        #
+        # If Google Takeout supplied an edited rendition,
+        # use that file as the effective image source.
+        # Otherwise use the original image.
+        #
+        edited_path = path.with_name(
+            path.stem
+            + "-edited"
+            + path.suffix
+        )
+
+        if edited_path.exists():
+            image_path = edited_path
+        else:
+            image_path = path
+
         photos.append(
             {
                 "source": {
-                    "image_path": str(path),
+                    "image_path": str(
+                        image_path
+                    ),
+                    "original_image_path": str(
+                        path
+                    ),
                     "metadata_path": str(
                         metadata_path
                     )

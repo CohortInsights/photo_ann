@@ -109,8 +109,18 @@ def classify_photos(
     context: dict,
     photos: list[dict],
     thresholds: dict,
+    grouping: str = "monthly",
 ) -> dict:
     groups = {}
+
+    if grouping not in (
+        "daily",
+        "monthly",
+    ):
+        raise ValueError(
+            "pack grouping must be "
+            "'daily' or 'monthly'"
+        )
 
     for photo in photos:
         width, height = get_photo_dimensions(
@@ -135,9 +145,14 @@ def classify_photos(
                 "Photo has no canonical taken time"
             )
 
-        month = taken_time.strftime(
-            "%Y-%m"
-        )
+        if grouping == "daily":
+            group = taken_time.strftime(
+                "%Y-%m-%d"
+            )
+        else:
+            group = taken_time.strftime(
+                "%Y-%m"
+            )
 
         ar_type = classify_aspect_ratio(
             ar,
@@ -154,16 +169,15 @@ def classify_photos(
             "height": height,
             "ar": round(ar, 3),
             "type": ar_type,
-            "month": month,
+            "group": group,
         }
 
         groups.setdefault(
-            month,
+            group,
             []
         ).append(photo)
 
     return groups
-
 
 def report_photo_groups(
     groups: dict,
@@ -473,6 +487,17 @@ def report_summary(
     print(
         f"  templates:  "
         f"{template_count}"
+    )
+
+    print(
+        "\nDerived packing layouts:"
+    )
+
+    print(
+        yaml.safe_dump(
+            derived,
+            sort_keys=False,
+        )
     )
 
 
@@ -920,6 +945,20 @@ def process(
             "greater than 0 and no greater than 1"
         )
 
+    grouping = config.get(
+        "grouping",
+        "monthly",
+    )
+
+    if grouping not in (
+        "daily",
+        "monthly",
+    ):
+        raise ValueError(
+            "pack grouping must be "
+            "'daily' or 'monthly'"
+        )
+
     layouts_path = (
         Path(__file__).resolve().parent.parent
         / "conf"
@@ -939,6 +978,7 @@ def process(
 
     context["pack"] = {
         "layouts": derived,
+        "grouping": grouping,
     }
 
     photos = context.get(
@@ -950,6 +990,7 @@ def process(
         context,
         photos,
         thresholds,
+        grouping,
     )
 
     context["pack"]["groups"] = groups

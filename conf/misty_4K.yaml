@@ -5,6 +5,7 @@ pipeline:
 
   pack_photos:
     enabled: true
+    grouping: monthly
     frame:
       width: 3840
       height: 2160

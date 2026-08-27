@@ -73,6 +73,29 @@ def build_exif(
 
     return exif
 
+def format_file_prefix(
+    file_prefix: str,
+    photo: dict,
+    index: int,
+) -> str:
+    taken_datetime = get_photo_datetime(
+        photo
+    )
+
+    year_month_day = (
+        taken_datetime.strftime(
+            "%Y_%b_%d"
+        )
+    )
+
+    prefix = file_prefix.replace(
+        "{photo.year_month_day}",
+        year_month_day,
+    )
+
+    return prefix.format(
+        index=index
+    )
 
 def process(
     context: dict,
@@ -109,10 +132,10 @@ def process(
         )
 
         if file_prefix:
-            prefix = (
-                file_prefix.format(
-                    index=index
-                )
+            prefix = format_file_prefix(
+                file_prefix,
+                photo,
+                index,
             )
 
             filename = (

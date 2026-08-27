@@ -266,6 +266,22 @@ def build_derived_values(
 
     return derived
 
+def year_month_day(
+    value
+) -> str:
+    """
+    Convert a date value to display form.
+
+    Example:
+        2026 Jan 12
+    """
+    parsed = parse_date(
+        value
+    )
+
+    return parsed.strftime(
+        "%Y %b %d"
+    )
 
 def month_year(
     value
@@ -294,20 +310,24 @@ def resolve_annotation_value(
     Resolve a value referenced by the
     annotation format string.
 
-    photo.month_year is a built-in
-    presentation field derived from
-    photo.taken_time.
+    Built-in photo presentation fields
+    are derived from photo.taken_time.
     """
-    if (
-        field_name
-        == "photo.month_year"
+    if field_name in (
+        "photo.month_year",
+        "photo.year_month_day",
     ):
         taken_time = resolve_value(
             canonical,
             "photo.taken_time"
         )
 
-        return month_year(
+        if field_name == "photo.month_year":
+            return month_year(
+                taken_time
+            )
+
+        return year_month_day(
             taken_time
         )
 
@@ -325,7 +345,6 @@ def resolve_annotation_value(
         canonical,
         field_name
     )
-
 
 def format_annotation(
     format_string: str,

@@ -7,6 +7,7 @@ pipeline:
     module: pack
     enabled: true
     report: true
+    grouping: daily
     minimum_scaling: 0.125
 
     frame:
@@ -14,14 +15,14 @@ pipeline:
       height: 1200
 
   draw_annotations:
-    format: "{photo.month_year}"
+    format: "{photo.year_month_day}"
     enabled: true
 
     fields:
-      - photo.month_year
+      - photo.year_month_day
 
   export_photos:
     enabled: true
     format: jpg
-    file_prefix: P{index:03d}
+    file_prefix: 'P{index:03d}_{photo.year_month_day}_'
     output_directory: '/Users/rogerchylla/Downloads/Grandsummer2026Aura'

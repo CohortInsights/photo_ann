@@ -8,6 +8,11 @@ pack:
 
 
     2:
+      - name: narrow_balanced
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.35, height: 1.0}
+          - {x: 0.35, y: 0.0, width: 0.65, height: 1.0}
+
       - name: vertical_split
         cells:
           - {x: 0.0, y: 0.0, width: 0.5, height: 1.0}
@@ -20,6 +25,12 @@ pack:
 
 
     3:
+      - name: narrow_dual_wide
+        cells:
+          - { x: 0.0, y: 0.0, width: 0.35, height: 1.0 }
+          - { x: 0.35, y: 0.0, width: 0.65, height: 0.50 }
+          - { x: 0.35, y: 0.50, width: 0.65, height: 0.50 }
+
       - name: three_columns
         cells:
           - {x: 0.000, y: 0.0, width: 0.333, height: 1.0}

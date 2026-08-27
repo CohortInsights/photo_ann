@@ -7,6 +7,7 @@ pipeline:
     module: pack
     enabled: true
     report: true
+    grouping: monthly
     minimum_scaling: 0.25
 
     frame:

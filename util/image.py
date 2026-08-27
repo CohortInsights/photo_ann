@@ -2,7 +2,10 @@ from io import BytesIO
 from pathlib import Path
 from datetime import datetime
 
-from PIL import Image
+from PIL import (
+    Image,
+    ImageOps,
+)
 
 
 def get_photo_dimensions(
@@ -11,38 +14,17 @@ def get_photo_dimensions(
 ) -> tuple[int, int]:
     """
     Return the dimensions of the current
-    in-memory image for a photo.
+    visually oriented in-memory image.
     """
-    processed_image = photo.get(
-        "image"
-    )
-
-    if isinstance(
-        processed_image,
-        Image.Image
-    ):
-        return (
-            processed_image.width,
-            processed_image.height
-        )
-
-    image_data = get_image(
+    image = get_pillow_image(
         context,
-        photo
+        photo,
     )
 
-    with Image.open(
-        image_data
-    ) as image:
-        dimensions = (
-            image.width,
-            image.height
-        )
-
-    image_data.seek(0)
-
-    return dimensions
-
+    return (
+        image.width,
+        image.height,
+    )
 
 def get_image(
     context: dict,
@@ -218,11 +200,12 @@ def get_pillow_image(
     """
     Return the current image as a Pillow Image.
 
+    EXIF orientation is normalized when JPEG bytes
+    are first decoded so all downstream processing
+    operates on visually oriented pixels.
+
     If a Pillow representation already exists, it is used
     directly without JPEG encoding or decoding.
-
-    Otherwise the current JPEG byte stream is obtained through
-    get_image() and decoded.
 
     The returned image is a copy and may be safely modified
     by the caller.
@@ -245,14 +228,17 @@ def get_pillow_image(
     with Image.open(
         image_data
     ) as image:
-        result = image.convert(
+        oriented = ImageOps.exif_transpose(
+            image
+        )
+
+        result = oriented.convert(
             "RGB"
         ).copy()
 
     image_data.seek(0)
 
     return result
-
 
 def set_pillow_image(
     context: dict,

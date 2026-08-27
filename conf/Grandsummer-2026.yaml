@@ -1,0 +1,27 @@
+pipeline:
+
+  read_google_photos:
+    input_directory: '/Users/rogerchylla/Downloads/Grandsummer2026'
+
+  pack_photos:
+    module: pack
+    enabled: true
+    report: true
+    minimum_scaling: 0.125
+
+    frame:
+      width: 1600
+      height: 1200
+
+  draw_annotations:
+    format: "{photo.month_year}"
+    enabled: true
+
+    fields:
+      - photo.month_year
+
+  export_photos:
+    enabled: true
+    format: jpg
+    file_prefix: P{index:03d}
+    output_directory: '/Users/rogerchylla/Downloads/Grandsummer2026Aura'

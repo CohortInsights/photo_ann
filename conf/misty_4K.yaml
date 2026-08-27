@@ -32,7 +32,7 @@ pipeline:
     report: true
 
     output_file: /Users/rogerchylla/Downloads/Misty/misty_4K.mp4
-    fps: 15
+    fps: 20
     codec: mp4v
     frame_duration: 10
 

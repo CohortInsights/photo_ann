@@ -25,6 +25,15 @@ AR_TYPES = (
 )
 
 
+AR_WEIGHTS = {
+    "extreme_portrait": 3,
+    "portrait": 1,
+    "balanced": 1,
+    "landscape": 1,
+    "extreme_landscape": 3,
+}
+
+
 def photo_matches_cell(
     photo: dict,
     cell: dict,
@@ -179,6 +188,7 @@ def classify_photos(
 
     return groups
 
+
 def report_photo_groups(
     groups: dict,
     matches: dict,
@@ -189,7 +199,7 @@ def report_photo_groups(
         "\nPacking photo groups:"
     )
 
-    for month, photos in groups.items():
+    for group, photos in groups.items():
         by_type = {
             ar_type: []
             for ar_type in AR_TYPES
@@ -207,7 +217,7 @@ def report_photo_groups(
             )
 
         print(
-            f"\n{month}:"
+            f"\n{group}:"
         )
 
         print(
@@ -228,23 +238,30 @@ def report_photo_groups(
             "\n  matching_templates:"
         )
 
-        for match in matches[month]:
+        for match in matches[group]:
+            indices = [
+                photo_indices[id(photo)]
+                for photo in match["photos"]
+            ]
+
             print(
                 f"    {match['cells']}/"
-                f"{match['name']}"
+                f"{match['name']} "
+                f"(priority={match['priority']}): "
+                f"{indices}"
             )
 
         print(
             "\n  assigned_templates:"
         )
 
-        for assignment in assignments[month]:
+        for assignment in assignments[group]:
             print(
                 f"    {assignment['cells']}/"
-                f"{assignment['template']}: "
+                f"{assignment['template']} "
+                f"(priority={assignment['priority']}): "
                 f"{assignment['photos']}"
             )
-
 
 def get_template_requirements(
     template: dict,
@@ -260,6 +277,45 @@ def get_template_requirements(
     return requirements
 
 
+def get_templates_by_priority(
+    derived: dict,
+) -> list[tuple[int, dict]]:
+    """
+    Return every derived template in greedy
+    selection order.
+
+    Ordering:
+      1. higher priority
+      2. higher cell count
+      3. original YAML order
+
+    Python sorting is stable, so templates
+    with identical priority and cell count
+    retain their YAML ordering.
+    """
+    ordered = []
+
+    for cell_count, templates in (
+        derived["templates"].items()
+    ):
+        for template in templates:
+            ordered.append(
+                (
+                    cell_count,
+                    template,
+                )
+            )
+
+    ordered.sort(
+        key=lambda item: (
+            -item[1]["priority"],
+            -item[0],
+        )
+    )
+
+    return ordered
+
+
 def find_matching_templates(
     groups: dict,
     derived: dict,
@@ -267,37 +323,49 @@ def find_matching_templates(
 ) -> dict:
     matches = {}
 
-    templates = derived["templates"]
+    ordered_templates = (
+        get_templates_by_priority(
+            derived
+        )
+    )
 
-    for month, photos in groups.items():
-        month_matches = []
+    for group, photos in groups.items():
+        group_matches = []
 
-        for cell_count in sorted(
-            templates,
-            reverse=True,
-        ):
+        for (
+            cell_count,
+            template,
+        ) in ordered_templates:
             if cell_count > len(photos):
                 continue
 
-            for template in templates[cell_count]:
-                selected = match_photos_to_template(
-                    photos,
-                    template,
-                    minimum_scaling,
+            template_minimum_scaling = (
+                minimum_scaling
+                if cell_count > 1
+                else 0.0
+            )
+
+            selected = match_photos_to_template(
+                photos,
+                template,
+                template_minimum_scaling,
+            )
+
+            if selected is not None:
+                group_matches.append(
+                    {
+                        "cells": cell_count,
+                        "name": template["name"],
+                        "priority": template[
+                            "priority"
+                        ],
+                        "photos": selected,
+                    }
                 )
 
-                if selected is not None:
-                    month_matches.append(
-                        {
-                            "cells": cell_count,
-                            "name": template["name"],
-                        }
-                    )
-
-        matches[month] = month_matches
+        matches[group] = group_matches
 
     return matches
-
 
 def classify_aspect_ratio(
     ar: float,
@@ -329,22 +397,27 @@ def load_templates(
 
     if not isinstance(layouts, dict):
         raise ValueError(
-            f"Invalid layouts configuration: {layouts_path}"
+            f"Invalid layouts configuration: "
+            f"{layouts_path}"
         )
 
     pack = layouts.get("pack")
 
     if not isinstance(pack, dict):
         raise ValueError(
-            f"Layouts configuration contains no pack section: "
+            f"Layouts configuration contains "
+            f"no pack section: "
             f"{layouts_path}"
         )
 
-    templates = pack.get("templates")
+    templates = pack.get(
+        "templates"
+    )
 
     if not isinstance(templates, dict):
         raise ValueError(
-            f"Layouts configuration contains no templates: "
+            f"Layouts configuration contains "
+            f"no templates: "
             f"{layouts_path}"
         )
 
@@ -386,16 +459,21 @@ def derive_cell(
 
     ar = width / height
 
+    ar_type = classify_aspect_ratio(
+        ar,
+        thresholds,
+    )
+
     return {
         "x": x1,
         "y": y1,
         "width": width,
         "height": height,
         "ar": round(ar, 3),
-        "type": classify_aspect_ratio(
-            ar,
-            thresholds,
-        ),
+        "type": ar_type,
+        "weight": AR_WEIGHTS[
+            ar_type
+        ],
     }
 
 
@@ -407,7 +485,9 @@ def derive_templates(
 ) -> dict:
     derived_templates = {}
 
-    for cell_count, layouts in templates.items():
+    for cell_count, layouts in (
+        templates.items()
+    ):
         derived_layouts = []
 
         for layout in layouts:
@@ -418,19 +498,27 @@ def derive_templates(
                     frame_height,
                     thresholds,
                 )
-                for cell in layout["cells"]
+                for cell in layout[
+                    "cells"
+                ]
             ]
+
+            priority = sum(
+                cell["weight"]
+                for cell in cells
+            )
 
             derived_layouts.append(
                 {
                     "name": layout["name"],
+                    "priority": priority,
                     "cells": cells,
                 }
             )
 
-        derived_templates[cell_count] = (
-            derived_layouts
-        )
+        derived_templates[
+            cell_count
+        ] = derived_layouts
 
     return derived_templates
 
@@ -472,7 +560,9 @@ def report_summary(
     template_count = sum(
         len(templates)
         for templates
-        in derived["templates"].values()
+        in derived[
+            "templates"
+        ].values()
     )
 
     print(
@@ -481,7 +571,8 @@ def report_summary(
 
     print(
         f"  frame:      "
-        f"{frame['width']} x {frame['height']}"
+        f"{frame['width']} x "
+        f"{frame['height']}"
     )
 
     print(
@@ -509,23 +600,36 @@ def assign_templates(
 ) -> dict:
     assignments = {}
 
-    templates = derived["templates"]
+    ordered_templates = (
+        get_templates_by_priority(
+            derived
+        )
+    )
 
-    for month, photos in groups.items():
-        unused = list(photos)
-        month_assignments = []
+    for group, photos in groups.items():
+        unused = list(
+            photos
+        )
+
+        group_assignments = []
 
         while unused:
-            remaining_count = len(unused)
+            remaining_count = len(
+                unused
+            )
 
             selected_template = None
             selected_photos = None
+            selected_cell_count = None
 
-            for cell_count in sorted(
-                templates,
-                reverse=True,
-            ):
-                if cell_count > remaining_count:
+            for (
+                cell_count,
+                template,
+            ) in ordered_templates:
+                if (
+                    cell_count
+                    > remaining_count
+                ):
                     continue
 
                 template_minimum_scaling = (
@@ -534,25 +638,36 @@ def assign_templates(
                     else 0.0
                 )
 
-                for template in templates[cell_count]:
-                    matched = match_photos_to_template(
+                matched = (
+                    match_photos_to_template(
                         unused,
                         template,
                         template_minimum_scaling,
                     )
+                )
 
-                    if matched is not None:
-                        selected_template = template
-                        selected_photos = matched
-                        break
+                if matched is None:
+                    continue
 
-                if selected_template is not None:
-                    break
+                selected_template = (
+                    template
+                )
+
+                selected_photos = (
+                    matched
+                )
+
+                selected_cell_count = (
+                    cell_count
+                )
+
+                break
 
             if selected_template is None:
                 raise ValueError(
-                    f"No packing template available "
-                    f"for month {month}"
+                    f"No packing template "
+                    f"available for group "
+                    f"{group}"
                 )
 
             for photo in selected_photos:
@@ -560,41 +675,75 @@ def assign_templates(
                     photo
                 )
 
-            cell_count = len(
-                selected_template["cells"]
-            )
-
             indices = [
-                photo_indices[id(photo)]
-                for photo in selected_photos
+                photo_indices[
+                    id(photo)
+                ]
+                for photo
+                in selected_photos
             ]
 
-            month_assignments.append(
+            group_assignments.append(
                 {
-                    "cells": cell_count,
-                    "template": selected_template["name"],
+                    "cells": (
+                        selected_cell_count
+                    ),
+                    "template": (
+                        selected_template[
+                            "name"
+                        ]
+                    ),
+                    "priority": (
+                        selected_template[
+                            "priority"
+                        ]
+                    ),
                     "photos": indices,
                 }
             )
 
-            for cell_index, photo in enumerate(
+            for (
+                cell_index,
+                photo,
+            ) in enumerate(
                 selected_photos
             ):
-                photo["processing"]["pack"][
+                photo[
+                    "processing"
+                ][
+                    "pack"
+                ][
                     "used"
                 ] = True
 
-                photo["processing"]["pack"][
+                photo[
+                    "processing"
+                ][
+                    "pack"
+                ][
                     "assignment"
                 ] = {
-                    "template": selected_template["name"],
-                    "cells": cell_count,
-                    "cell": cell_index,
+                    "template": (
+                        selected_template[
+                            "name"
+                        ]
+                    ),
+                    "cells": (
+                        selected_cell_count
+                    ),
+                    "priority": (
+                        selected_template[
+                            "priority"
+                        ]
+                    ),
+                    "cell": (
+                        cell_index
+                    ),
                 }
 
-        assignments[month] = (
-            month_assignments
-        )
+        assignments[
+            group
+        ] = group_assignments
 
     return assignments
 
@@ -603,16 +752,29 @@ def get_assigned_template(
     derived: dict,
     assignment: dict,
 ) -> dict:
-    cell_count = assignment["cells"]
-    template_name = assignment["template"]
+    cell_count = assignment[
+        "cells"
+    ]
 
-    for template in derived["templates"][cell_count]:
-        if template["name"] == template_name:
+    template_name = assignment[
+        "template"
+    ]
+
+    for template in (
+        derived["templates"][
+            cell_count
+        ]
+    ):
+        if (
+            template["name"]
+            == template_name
+        ):
             return template
 
     raise ValueError(
         f"Packing template not found: "
-        f"{cell_count}/{template_name}"
+        f"{cell_count}/"
+        f"{template_name}"
     )
 
 
@@ -637,7 +799,10 @@ def draw_cell_borders(
         0,
     )
 
-    if not isinstance(width, int):
+    if not isinstance(
+        width,
+        int,
+    ):
         raise ValueError(
             "pack cell_border.width "
             "must be an integer"
@@ -716,21 +881,29 @@ def compose_packed_frame(
         assignment,
     )
 
-    cells = template["cells"]
+    cells = template[
+        "cells"
+    ]
 
     selected_photos = [
         photos[index]
-        for index in assignment["photos"]
+        for index
+        in assignment["photos"]
     ]
 
-    if len(selected_photos) != len(cells):
+    if (
+        len(selected_photos)
+        != len(cells)
+    ):
         raise ValueError(
             f"Packing assignment contains "
             f"{len(selected_photos)} photos "
             f"for {len(cells)} cells"
         )
 
-    frame = derived["frame"]
+    frame = derived[
+        "frame"
+    ]
 
     packed_image = Image.new(
         "RGB",
@@ -749,9 +922,11 @@ def compose_packed_frame(
         selected_photos,
         cells,
     ):
-        source_image = get_pillow_image(
-            context,
-            photo,
+        source_image = (
+            get_pillow_image(
+                context,
+                photo,
+            )
         )
 
         cell_image = fill_image(
@@ -782,13 +957,14 @@ def create_packed_photo(
     context: dict,
     photos: list[dict],
     assignment: dict,
-    month: str,
+    group: str,
     derived: dict,
     config: dict,
 ) -> dict:
     selected_photos = [
         photos[index]
-        for index in assignment["photos"]
+        for index
+        in assignment["photos"]
     ]
 
     base_photo = min(
@@ -800,32 +976,51 @@ def create_packed_photo(
         base_photo
     )
 
-    packed_image = compose_packed_frame(
-        context,
-        photos,
-        assignment,
-        derived,
-        config,
+    packed_image = (
+        compose_packed_frame(
+            context,
+            photos,
+            assignment,
+            derived,
+            config,
+        )
     )
 
-    frame = derived["frame"]
+    frame = derived[
+        "frame"
+    ]
 
-    processing = packed_photo.setdefault(
-        "processing",
-        {}
+    processing = (
+        packed_photo.setdefault(
+            "processing",
+            {}
+        )
     )
 
     processing["pack"] = {
         "packed": True,
-        "month": month,
-        "template": assignment["template"],
-        "cells": assignment["cells"],
+        "group": group,
+        "template": (
+            assignment["template"]
+        ),
+        "cells": (
+            assignment["cells"]
+        ),
+        "priority": (
+            assignment["priority"]
+        ),
         "photos": list(
             assignment["photos"]
         ),
-        "width": frame["width"],
-        "height": frame["height"],
-        "ar": frame["ar"],
+        "width": (
+            frame["width"]
+        ),
+        "height": (
+            frame["height"]
+        ),
+        "ar": (
+            frame["ar"]
+        ),
     }
 
     set_pillow_image(
@@ -846,15 +1041,22 @@ def compose_packed_photos(
 ) -> list[dict]:
     packed_photos = []
 
-    for month, month_assignments in assignments.items():
-        for assignment in month_assignments:
-            packed_photo = create_packed_photo(
-                context,
-                photos,
-                assignment,
-                month,
-                derived,
-                config,
+    for (
+        group,
+        group_assignments,
+    ) in assignments.items():
+        for assignment in (
+            group_assignments
+        ):
+            packed_photo = (
+                create_packed_photo(
+                    context,
+                    photos,
+                    assignment,
+                    group,
+                    derived,
+                    config,
+                )
             )
 
             packed_photos.append(
@@ -876,9 +1078,13 @@ def process(
         "frame"
     )
 
-    if not isinstance(frame, dict):
+    if not isinstance(
+        frame,
+        dict,
+    ):
         raise ValueError(
-            "pack requires frame configuration"
+            "pack requires frame "
+            "configuration"
         )
 
     frame_width = frame.get(
@@ -889,28 +1095,44 @@ def process(
         "height"
     )
 
-    if not isinstance(frame_width, int):
+    if not isinstance(
+        frame_width,
+        int,
+    ):
         raise ValueError(
-            "pack frame.width must be an integer"
+            "pack frame.width "
+            "must be an integer"
         )
 
-    if not isinstance(frame_height, int):
+    if not isinstance(
+        frame_height,
+        int,
+    ):
         raise ValueError(
-            "pack frame.height must be an integer"
+            "pack frame.height "
+            "must be an integer"
         )
 
-    if frame_width <= 0 or frame_height <= 0:
+    if (
+        frame_width <= 0
+        or frame_height <= 0
+    ):
         raise ValueError(
-            "pack frame dimensions must be positive"
+            "pack frame dimensions "
+            "must be positive"
         )
 
     thresholds = config.get(
         "ar"
     )
 
-    if not isinstance(thresholds, dict):
+    if not isinstance(
+        thresholds,
+        dict,
+    ):
         raise ValueError(
-            "pack requires ar configuration"
+            "pack requires ar "
+            "configuration"
         )
 
     required_thresholds = (
@@ -920,15 +1142,19 @@ def process(
         "extreme_landscape_min",
     )
 
-    for name in required_thresholds:
+    for name in (
+        required_thresholds
+    ):
         if name not in thresholds:
             raise ValueError(
-                f"pack ar configuration missing: "
-                f"{name}"
+                f"pack ar configuration "
+                f"missing: {name}"
             )
 
-    minimum_scaling = config.get(
-        "minimum_scaling"
+    minimum_scaling = (
+        config.get(
+            "minimum_scaling"
+        )
     )
 
     if not isinstance(
@@ -936,13 +1162,19 @@ def process(
         (int, float),
     ):
         raise ValueError(
-            "pack requires minimum_scaling"
+            "pack requires "
+            "minimum_scaling"
         )
 
-    if not 0 < minimum_scaling <= 1:
+    if not (
+        0
+        < minimum_scaling
+        <= 1
+    ):
         raise ValueError(
-            "pack minimum_scaling must be "
-            "greater than 0 and no greater than 1"
+            "pack minimum_scaling must "
+            "be greater than 0 and no "
+            "greater than 1"
         )
 
     grouping = config.get(
@@ -960,7 +1192,10 @@ def process(
         )
 
     layouts_path = (
-        Path(__file__).resolve().parent.parent
+        Path(__file__)
+        .resolve()
+        .parent
+        .parent
         / "conf"
         / "layouts.yaml"
     )
@@ -993,43 +1228,56 @@ def process(
         grouping,
     )
 
-    context["pack"]["groups"] = groups
+    context["pack"][
+        "groups"
+    ] = groups
 
-    matches = find_matching_templates(
-        groups,
-        derived,
-        minimum_scaling,
+    matches = (
+        find_matching_templates(
+            groups,
+            derived,
+            minimum_scaling,
+        )
     )
 
-    context["pack"]["matches"] = matches
+    context["pack"][
+        "matches"
+    ] = matches
 
     photo_indices = {
         id(photo): index
-        for index, photo in enumerate(
+        for index, photo
+        in enumerate(
             photos
         )
     }
 
-    assignments = assign_templates(
-        groups,
-        derived,
-        photo_indices,
-        minimum_scaling,
+    assignments = (
+        assign_templates(
+            groups,
+            derived,
+            photo_indices,
+            minimum_scaling,
+        )
     )
 
-    context["pack"]["assignments"] = (
-        assignments
+    context["pack"][
+        "assignments"
+    ] = assignments
+
+    packed_photos = (
+        compose_packed_photos(
+            context,
+            photos,
+            assignments,
+            derived,
+            config,
+        )
     )
 
-    packed_photos = compose_packed_photos(
-        context,
-        photos,
-        assignments,
-        derived,
-        config,
+    context["photos"] = (
+        packed_photos
     )
-
-    context["photos"] = packed_photos
 
     if config.get(
         "report",

@@ -1,3 +1,4 @@
+
 from copy import deepcopy
 from pathlib import Path
 
@@ -34,10 +35,119 @@ AR_WEIGHTS = {
 }
 
 
+def validate_config(
+    config: dict,
+) -> None:
+    frame = config.get(
+        "frame"
+    )
+
+    if not isinstance(
+        frame,
+        dict,
+    ):
+        raise ValueError(
+            "pack requires frame configuration"
+        )
+
+    frame_width = frame.get(
+        "width"
+    )
+
+    frame_height = frame.get(
+        "height"
+    )
+
+    if not isinstance(
+        frame_width,
+        int,
+    ):
+        raise ValueError(
+            "pack frame.width must be an integer"
+        )
+
+    if not isinstance(
+        frame_height,
+        int,
+    ):
+        raise ValueError(
+            "pack frame.height must be an integer"
+        )
+
+    if (
+        frame_width <= 0
+        or frame_height <= 0
+    ):
+        raise ValueError(
+            "pack frame dimensions must be positive"
+        )
+
+    thresholds = config.get(
+        "ar"
+    )
+
+    if not isinstance(
+        thresholds,
+        dict,
+    ):
+        raise ValueError(
+            "pack requires ar configuration"
+        )
+
+    required_thresholds = (
+        "extreme_portrait_max",
+        "portrait_max",
+        "landscape_min",
+        "extreme_landscape_min",
+    )
+
+    for name in required_thresholds:
+        if name not in thresholds:
+            raise ValueError(
+                f"pack ar configuration missing: {name}"
+            )
+
+    minimum_scaling = config.get(
+        "minimum_scaling"
+    )
+
+    if not isinstance(
+        minimum_scaling,
+        (int, float),
+    ):
+        raise ValueError(
+            "pack requires minimum_scaling"
+        )
+
+    if not (
+        0
+        < minimum_scaling
+        <= 1
+    ):
+        raise ValueError(
+            "pack minimum_scaling must be "
+            "greater than 0 and no greater than 1"
+        )
+
+    grouping = config.get(
+        "grouping",
+        "monthly",
+    )
+
+    if grouping not in (
+        "daily",
+        "monthly",
+    ):
+        raise ValueError(
+            "pack grouping must be "
+            "'daily' or 'monthly'"
+        )
+
+
 def photo_matches_cell(
     photo: dict,
     cell: dict,
-    minimum_scaling: float,
+    config: dict,
     allow_any_ar: bool = False,
 ) -> bool:
     pack = (
@@ -56,13 +166,19 @@ def photo_matches_cell(
         cell["height"] / pack["height"],
     )
 
+    minimum_scaling = (
+        0.0
+        if allow_any_ar
+        else config["minimum_scaling"]
+    )
+
     return scale >= minimum_scaling
 
 
 def match_photos_to_template(
     photos: list[dict],
     template: dict,
-    minimum_scaling: float,
+    config: dict,
 ) -> list[dict] | None:
     cells = template["cells"]
 
@@ -85,7 +201,7 @@ def match_photos_to_template(
             if not photo_matches_cell(
                 photo,
                 cell,
-                minimum_scaling,
+                config,
                 allow_any_ar=allow_any_ar,
             ):
                 continue
@@ -117,19 +233,14 @@ def match_photos_to_template(
 def classify_photos(
     context: dict,
     photos: list[dict],
-    thresholds: dict,
-    grouping: str = "monthly",
+    config: dict,
 ) -> dict:
     groups = {}
 
-    if grouping not in (
-        "daily",
+    grouping = config.get(
+        "grouping",
         "monthly",
-    ):
-        raise ValueError(
-            "pack grouping must be "
-            "'daily' or 'monthly'"
-        )
+    )
 
     for photo in photos:
         width, height = get_photo_dimensions(
@@ -165,7 +276,7 @@ def classify_photos(
 
         ar_type = classify_aspect_ratio(
             ar,
-            thresholds,
+            config,
         )
 
         processing = photo.setdefault(
@@ -239,16 +350,10 @@ def report_photo_groups(
         )
 
         for match in matches[group]:
-            indices = [
-                photo_indices[id(photo)]
-                for photo in match["photos"]
-            ]
-
             print(
                 f"    {match['cells']}/"
                 f"{match['name']} "
-                f"(priority={match['priority']}): "
-                f"{indices}"
+                f"(priority={match['priority']})"
             )
 
         print(
@@ -262,6 +367,7 @@ def report_photo_groups(
                 f"(priority={assignment['priority']}): "
                 f"{assignment['photos']}"
             )
+
 
 def get_template_requirements(
     template: dict,
@@ -319,7 +425,7 @@ def get_templates_by_priority(
 def find_matching_templates(
     groups: dict,
     derived: dict,
-    minimum_scaling: float,
+    config: dict,
 ) -> dict:
     matches = {}
 
@@ -339,16 +445,10 @@ def find_matching_templates(
             if cell_count > len(photos):
                 continue
 
-            template_minimum_scaling = (
-                minimum_scaling
-                if cell_count > 1
-                else 0.0
-            )
-
             selected = match_photos_to_template(
                 photos,
                 template,
-                template_minimum_scaling,
+                config,
             )
 
             if selected is not None:
@@ -359,7 +459,6 @@ def find_matching_templates(
                         "priority": template[
                             "priority"
                         ],
-                        "photos": selected,
                     }
                 )
 
@@ -367,10 +466,15 @@ def find_matching_templates(
 
     return matches
 
+
 def classify_aspect_ratio(
     ar: float,
-    thresholds: dict,
+    config: dict,
 ) -> str:
+    thresholds = config[
+        "ar"
+    ]
+
     if ar <= thresholds["extreme_portrait_max"]:
         return "extreme_portrait"
 
@@ -426,10 +530,20 @@ def load_templates(
 
 def derive_cell(
     cell: dict,
-    frame_width: int,
-    frame_height: int,
-    thresholds: dict,
+    config: dict,
 ) -> dict:
+    frame = config[
+        "frame"
+    ]
+
+    frame_width = frame[
+        "width"
+    ]
+
+    frame_height = frame[
+        "height"
+    ]
+
     x1 = round(
         cell["x"] * frame_width
     )
@@ -461,7 +575,7 @@ def derive_cell(
 
     ar_type = classify_aspect_ratio(
         ar,
-        thresholds,
+        config,
     )
 
     return {
@@ -479,9 +593,7 @@ def derive_cell(
 
 def derive_templates(
     templates: dict,
-    frame_width: int,
-    frame_height: int,
-    thresholds: dict,
+    config: dict,
 ) -> dict:
     derived_templates = {}
 
@@ -494,9 +606,7 @@ def derive_templates(
             cells = [
                 derive_cell(
                     cell,
-                    frame_width,
-                    frame_height,
-                    thresholds,
+                    config,
                 )
                 for cell in layout[
                     "cells"
@@ -525,10 +635,20 @@ def derive_templates(
 
 def derive_layouts(
     templates: dict,
-    frame_width: int,
-    frame_height: int,
-    thresholds: dict,
+    config: dict,
 ) -> dict:
+    frame = config[
+        "frame"
+    ]
+
+    frame_width = frame[
+        "width"
+    ]
+
+    frame_height = frame[
+        "height"
+    ]
+
     frame_ar = (
         frame_width
         / frame_height
@@ -545,9 +665,7 @@ def derive_layouts(
         },
         "templates": derive_templates(
             templates,
-            frame_width,
-            frame_height,
-            thresholds,
+            config,
         ),
     }
 
@@ -596,7 +714,7 @@ def assign_templates(
     groups: dict,
     derived: dict,
     photo_indices: dict,
-    minimum_scaling: float,
+    config: dict,
 ) -> dict:
     assignments = {}
 
@@ -632,17 +750,11 @@ def assign_templates(
                 ):
                     continue
 
-                template_minimum_scaling = (
-                    minimum_scaling
-                    if cell_count > 1
-                    else 0.0
-                )
-
                 matched = (
                     match_photos_to_template(
                         unused,
                         template,
-                        template_minimum_scaling,
+                        config,
                     )
                 )
 
@@ -1074,122 +1186,9 @@ def process(
     context: dict,
     config: dict,
 ) -> None:
-    frame = config.get(
-        "frame"
+    validate_config(
+        config
     )
-
-    if not isinstance(
-        frame,
-        dict,
-    ):
-        raise ValueError(
-            "pack requires frame "
-            "configuration"
-        )
-
-    frame_width = frame.get(
-        "width"
-    )
-
-    frame_height = frame.get(
-        "height"
-    )
-
-    if not isinstance(
-        frame_width,
-        int,
-    ):
-        raise ValueError(
-            "pack frame.width "
-            "must be an integer"
-        )
-
-    if not isinstance(
-        frame_height,
-        int,
-    ):
-        raise ValueError(
-            "pack frame.height "
-            "must be an integer"
-        )
-
-    if (
-        frame_width <= 0
-        or frame_height <= 0
-    ):
-        raise ValueError(
-            "pack frame dimensions "
-            "must be positive"
-        )
-
-    thresholds = config.get(
-        "ar"
-    )
-
-    if not isinstance(
-        thresholds,
-        dict,
-    ):
-        raise ValueError(
-            "pack requires ar "
-            "configuration"
-        )
-
-    required_thresholds = (
-        "extreme_portrait_max",
-        "portrait_max",
-        "landscape_min",
-        "extreme_landscape_min",
-    )
-
-    for name in (
-        required_thresholds
-    ):
-        if name not in thresholds:
-            raise ValueError(
-                f"pack ar configuration "
-                f"missing: {name}"
-            )
-
-    minimum_scaling = (
-        config.get(
-            "minimum_scaling"
-        )
-    )
-
-    if not isinstance(
-        minimum_scaling,
-        (int, float),
-    ):
-        raise ValueError(
-            "pack requires "
-            "minimum_scaling"
-        )
-
-    if not (
-        0
-        < minimum_scaling
-        <= 1
-    ):
-        raise ValueError(
-            "pack minimum_scaling must "
-            "be greater than 0 and no "
-            "greater than 1"
-        )
-
-    grouping = config.get(
-        "grouping",
-        "monthly",
-    )
-
-    if grouping not in (
-        "daily",
-        "monthly",
-    ):
-        raise ValueError(
-            "pack grouping must be "
-            "'daily' or 'monthly'"
-        )
 
     layouts_path = (
         Path(__file__)
@@ -1206,14 +1205,15 @@ def process(
 
     derived = derive_layouts(
         templates,
-        frame_width,
-        frame_height,
-        thresholds,
+        config,
     )
 
     context["pack"] = {
         "layouts": derived,
-        "grouping": grouping,
+        "grouping": config.get(
+            "grouping",
+            "monthly",
+        ),
     }
 
     photos = context.get(
@@ -1224,8 +1224,7 @@ def process(
     groups = classify_photos(
         context,
         photos,
-        thresholds,
-        grouping,
+        config,
     )
 
     context["pack"][
@@ -1236,7 +1235,7 @@ def process(
         find_matching_templates(
             groups,
             derived,
-            minimum_scaling,
+            config,
         )
     )
 
@@ -1257,7 +1256,7 @@ def process(
             groups,
             derived,
             photo_indices,
-            minimum_scaling,
+            config,
         )
     )
 

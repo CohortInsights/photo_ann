@@ -27,6 +27,16 @@ pipeline:
     outputs:
       - photos[].processing.strip
 
+  cluster_photos:
+    module: cluster
+    enabled: true
+    report: true
+
+    grouping:
+      by_time: daily
+      by_fields:
+        - group
+
   pack_photos:
     module: pack
     enabled: false

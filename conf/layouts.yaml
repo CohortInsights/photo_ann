@@ -6,7 +6,6 @@ pack:
         cells:
           - {x: 0.0, y: 0.0, width: 1.0, height: 1.0}
 
-
     2:
       - name: narrow_balanced
         cells:
@@ -23,6 +22,10 @@ pack:
           - {x: 0.0, y: 0.0, width: 1.0, height: 0.5}
           - {x: 0.0, y: 0.5, width: 1.0, height: 0.5}
 
+      - name: dual_with_margins
+        cells:
+          - {x: 0.15, y: 0.0, width: 0.7, height: 0.50}
+          - {x: 0.15, y: 0.5, width: 0.7, height: 0.50}
 
     3:
       - name: narrow_dual_wide

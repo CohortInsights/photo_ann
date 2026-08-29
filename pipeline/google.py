@@ -1,8 +1,132 @@
 import json
+import re
 from pathlib import Path
 
 from util.image import get_photo_datetime
 from PIL import Image
+
+def report_parsed_descriptions(
+    photos: list[dict]
+) -> None:
+    reported = False
+
+    for photo in photos:
+        canonical = (
+            photo[
+                "metadata"
+            ][
+                "canonical"
+            ]
+        )
+
+        user = canonical.get(
+            "user",
+            {}
+        )
+
+        if not user:
+            continue
+
+        if not reported:
+            print(
+                "\nParsed descriptions:"
+            )
+            reported = True
+
+        filename = (
+            canonical
+            .get(
+                "source",
+                {}
+            )
+            .get(
+                "filename",
+                "<unknown>"
+            )
+        )
+
+        print(
+            f"\n  {filename}"
+        )
+
+        for key, value in user.items():
+            print(
+                f"    {key}: {value}"
+            )
+
+def parse_description(
+    description: str
+) -> dict:
+    if not description:
+        return {}
+
+    pattern = re.compile(
+        r"(?:^|\.\s*)"
+        r"([A-Za-z_][A-Za-z0-9_ ]*)"
+        r"\s*:\s*"
+    )
+
+    matches = list(
+        pattern.finditer(
+            description
+        )
+    )
+
+    parsed = {}
+
+    for index, match in enumerate(
+        matches
+    ):
+        key = (
+            match.group(1)
+            .strip()
+            .lower()
+            .replace(" ", "_")
+        )
+
+        value_start = match.end()
+
+        if index + 1 < len(matches):
+            value_end = (
+                matches[index + 1]
+                .start()
+            )
+        else:
+            value_end = len(
+                description
+            )
+
+        value = (
+            description[
+                value_start:value_end
+            ]
+            .strip()
+            .rstrip(".")
+            .strip()
+        )
+
+        #
+        # Tolerate descriptions accidentally entered as:
+        #
+        #     Group 1:
+        #
+        # rather than:
+        #
+        #     Group: 1
+        #
+        # After key normalization, "Group 1" becomes
+        # "group_1".  If there is no explicit value,
+        # interpret the final key component as the value.
+        #
+        if not value and "_" in key:
+            key, value = key.rsplit(
+                "_",
+                1
+            )
+
+        parsed[key] = value
+
+    return parsed
 
 def find_effective_image_file(
     image_path: Path
@@ -41,45 +165,71 @@ def report_crop_metadata(path: Path) -> None:
             ):
                 print(f"  INFO {key}: {value}")
 
-def parse_canonical(metadata: dict) -> dict:
-    geo = metadata.get("geoData", {})
+def parse_canonical(
+    metadata: dict
+) -> dict:
+    geo = metadata.get(
+        "geoData",
+        {}
+    )
+
+    description = metadata.get(
+        "description",
+        ""
+    )
 
     return {
         "source": {
-            "filename": metadata.get("title")
+            "filename": metadata.get(
+                "title"
+            )
         },
         "photo": {
             "taken_time": metadata.get(
                 "photoTakenTime",
                 {}
-            ).get("timestamp")
+            ).get(
+                "timestamp"
+            )
         },
-        "description": metadata.get(
-            "description",
-            ""
-        ),
+        "description": description,
         "location": {
-            "latitude": geo.get("latitude"),
-            "longitude": geo.get("longitude"),
-            "altitude": geo.get("altitude")
+            "latitude": geo.get(
+                "latitude"
+            ),
+            "longitude": geo.get(
+                "longitude"
+            ),
+            "altitude": geo.get(
+                "altitude"
+            )
         },
         "google": {
             "creation_time": metadata.get(
                 "creationTime",
                 {}
-            ).get("timestamp"),
-            "image_views": metadata.get("imageViews"),
-            "archived": metadata.get("archived"),
-            "url": metadata.get("url"),
+            ).get(
+                "timestamp"
+            ),
+            "image_views": metadata.get(
+                "imageViews"
+            ),
+            "archived": metadata.get(
+                "archived"
+            ),
+            "url": metadata.get(
+                "url"
+            ),
             "origin": metadata.get(
                 "googlePhotosOrigin",
                 {}
             )
         },
-        "user": {},
+        "user": parse_description(
+            description
+        ),
         "derived": {}
     }
-
 
 def read_metadata(
     metadata_path: Path
@@ -308,9 +458,13 @@ def process(
     context["photos"] = photos
 
     if config.get(
-        "report_metadata",
-        False
+            "report_metadata",
+            False
     ):
         report_metadata_completeness(
+            photos
+        )
+
+        report_parsed_descriptions(
             photos
         )

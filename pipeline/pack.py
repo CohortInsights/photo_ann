@@ -2,6 +2,8 @@
 from copy import deepcopy
 from pathlib import Path
 
+from util.time_group import group_photos
+
 from PIL import (
     Image,
     ImageDraw,
@@ -232,73 +234,41 @@ def match_photos_to_template(
 
 def classify_photos(
     context: dict,
-    photos: list[dict],
+    groups: dict,
     config: dict,
-) -> dict:
-    groups = {}
-
-    grouping = config.get(
-        "grouping",
-        "monthly",
-    )
-
-    for photo in photos:
-        width, height = get_photo_dimensions(
-            context,
-            photo,
-        )
-
-        if width <= 0 or height <= 0:
-            raise ValueError(
-                f"Invalid photo dimensions: "
-                f"{width}x{height}"
+) -> None:
+    for group, photos in groups.items():
+        for photo in photos:
+            width, height = get_photo_dimensions(
+                context,
+                photo,
             )
 
-        ar = width / height
+            if width <= 0 or height <= 0:
+                raise ValueError(
+                    f"Invalid photo dimensions: "
+                    f"{width}x{height}"
+                )
 
-        taken_time = get_photo_datetime(
-            photo
-        )
+            ar = width / height
 
-        if taken_time is None:
-            raise ValueError(
-                "Photo has no canonical taken time"
+            ar_type = classify_aspect_ratio(
+                ar,
+                config,
             )
 
-        if grouping == "daily":
-            group = taken_time.strftime(
-                "%Y-%m-%d"
-            )
-        else:
-            group = taken_time.strftime(
-                "%Y-%m"
+            processing = photo.setdefault(
+                "processing",
+                {}
             )
 
-        ar_type = classify_aspect_ratio(
-            ar,
-            config,
-        )
-
-        processing = photo.setdefault(
-            "processing",
-            {}
-        )
-
-        processing["pack"] = {
-            "width": width,
-            "height": height,
-            "ar": round(ar, 3),
-            "type": ar_type,
-            "group": group,
-        }
-
-        groups.setdefault(
-            group,
-            []
-        ).append(photo)
-
-    return groups
-
+            processing["pack"] = {
+                "width": width,
+                "height": height,
+                "ar": round(ar, 3),
+                "type": ar_type,
+                "group": group,
+            }
 
 def report_photo_groups(
     groups: dict,
@@ -1221,9 +1191,22 @@ def process(
         []
     )
 
-    groups = classify_photos(
+    groups = context.get(
+        "groups"
+    )
+
+    if groups is None:
+        groups = group_photos(
+            photos,
+            config.get(
+                "grouping",
+                "monthly",
+            ),
+        )
+
+    classify_photos(
         context,
-        photos,
+        groups,
         config,
     )
 

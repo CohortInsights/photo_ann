@@ -8,7 +8,7 @@ pipeline:
     enabled: true
     report: true
     grouping: monthly
-    minimum_scaling: 0.25
+    minimum_scaling: 0.125
 
     frame:
       width: 1600

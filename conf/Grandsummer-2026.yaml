@@ -2,6 +2,7 @@ pipeline:
 
   read_google_photos:
     input_directory: '/Users/rogerchylla/Downloads/Grandsummer2026'
+    report_metadata: true
 
   pack_photos:
     module: pack

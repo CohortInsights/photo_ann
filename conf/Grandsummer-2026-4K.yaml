@@ -1,0 +1,29 @@
+pipeline:
+
+  read_google_photos:
+    input_directory: '/Users/rogerchylla/Downloads/Grandsummer2026'
+    report_metadata: true
+
+  pack_photos:
+    module: pack
+    enabled: true
+    report: true
+    grouping: daily
+    minimum_scaling: 0.125
+
+    frame:
+      width: 3840
+      height: 2160
+
+  draw_annotations:
+    format: "{photo.year_month_day}"
+    enabled: true
+
+    fields:
+      - photo.year_month_day
+
+  export_photos:
+    enabled: true
+    format: jpg
+    file_prefix: 'P{index:03d}_{photo.year_month_day}_'
+    output_directory: '/Users/rogerchylla/Downloads/Grandsummer2026-4K'

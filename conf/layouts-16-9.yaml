@@ -1,0 +1,120 @@
+pack:
+  aspect_ratio: 1.7778
+  templates:
+    1:
+      - name: full
+        cells:
+          - {x: 0.0, y: 0.0, width: 1.0, height: 1.0}
+
+    2:
+      - name: narrow_balanced
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.35, height: 1.0}
+          - {x: 0.35, y: 0.0, width: 0.65, height: 1.0}
+
+      - name: vertical_split
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.5, height: 1.0}
+          - {x: 0.5, y: 0.0, width: 0.5, height: 1.0}
+
+      - name: horizontal_split
+        cells:
+          - {x: 0.0, y: 0.0, width: 1.0, height: 0.5}
+          - {x: 0.0, y: 0.5, width: 1.0, height: 0.5}
+
+      - name: landscaped_pair_centered
+        cells:
+          - {x: 0.0, y: 0.166667, width: 0.5, height: 0.666667}
+          - {x: 0.5, y: 0.166667, width: 0.5, height: 0.666667}
+
+      - name: portrait_balanced
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.5, height: 1.0}
+          - {x: 0.5, y: 0.166667, width: 0.5, height: 0.666667}
+
+    3:
+      # EP + L + L
+      - name: narrow_dual_wide
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.4, height: 1.0}
+          - {x: 0.4, y: 0.0, width: 0.60, height: 0.5}
+          - {x: 0.4, y: 0.5, width: 0.60, height: 0.5}
+
+      # EP + L + L
+      - name: portrait_dual_landscape
+        cells:
+          - {x: 0.05, y: 0.0, width: 0.4, height: 1.0}
+          - {x: 0.5, y: 0.0, width: 0.50, height: 0.5}
+          - {x: 0.5, y: 0.5, width: 0.50, height: 0.5}
+
+      # EP + EP + EP
+      - name: three_columns
+        cells:
+          - {x: 0.000, y: 0.0, width: 0.333, height: 1.0}
+          - {x: 0.333, y: 0.0, width: 0.334, height: 1.0}
+          - {x: 0.667, y: 0.0, width: 0.333, height: 1.0}
+
+      # EL + EL + EL
+      - name: three_rows
+        cells:
+          - {x: 0.0, y: 0.000, width: 1.0, height: 0.333}
+          - {x: 0.0, y: 0.333, width: 1.0, height: 0.334}
+          - {x: 0.0, y: 0.667, width: 1.0, height: 0.333}
+
+      # P + L + L
+      - name: vertical_split
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.5, height: 1.0}
+          - {x: 0.5, y: 0.0, width: 0.5, height: 0.5}
+          - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
+
+      # EL + L + L
+      - name: horizontal_split
+        cells:
+          - {x: 0.0, y: 0.0, width: 1.0, height: 0.5}
+          - {x: 0.0, y: 0.5, width: 0.5, height: 0.5}
+          - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
+
+      # P + B + EL
+      - name: balanced_landscape_extreme
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.485, height: 1.0}
+          - {x: 0.485, y: 0.0, width: 0.515, height: 0.6}
+          - {x: 0.485, y: 0.6, width: 0.515, height: 0.4}
+
+    4:
+      # L + L + L + L
+      - name: grid_2x2
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.5, height: 0.5}
+          - {x: 0.5, y: 0.0, width: 0.5, height: 0.5}
+          - {x: 0.0, y: 0.5, width: 0.5, height: 0.5}
+          - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
+
+      - name: two_landscape_two_balanced
+        cells:
+          - {x: 0.1, y: 0.0, width: 0.5, height: 0.5}
+          - {x: 0.6, y: 0.0, width: 0.3, height: 0.5}
+          - {x: 0.1, y: 0.5, width: 0.5, height: 0.5}
+          - {x: 0.6, y: 0.5, width: 0.3, height: 0.5}
+
+    5:
+      # B + B + B + L + L
+      - name: three_above_two_below
+        cells:
+          - {x: 0.000000, y: 0.0, width: 0.333333, height: 0.5}
+          - {x: 0.333333, y: 0.0, width: 0.333334, height: 0.5}
+          - {x: 0.666667, y: 0.0, width: 0.333333, height: 0.5}
+          - {x: 0.0, y: 0.5, width: 0.5, height: 0.5}
+          - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
+
+    6:
+      # B + B + B + B + B + B
+      - name: grid_3x2
+        cells:
+          - {x: 0.000000, y: 0.0, width: 0.333333, height: 0.5}
+          - {x: 0.333333, y: 0.0, width: 0.333334, height: 0.5}
+          - {x: 0.666667, y: 0.0, width: 0.333333, height: 0.5}
+          - {x: 0.000000, y: 0.5, width: 0.333333, height: 0.5}
+          - {x: 0.333333, y: 0.5, width: 0.333334, height: 0.5}
+          - {x: 0.666667, y: 0.5, width: 0.333333, height: 0.5}

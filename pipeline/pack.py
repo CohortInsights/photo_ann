@@ -1151,6 +1151,95 @@ def compose_packed_photos(
 
     return packed_photos
 
+def find_layouts_file(
+    config: dict,
+) -> Path:
+    frame = config["frame"]
+
+    target_ar = (
+        frame["width"]
+        / frame["height"]
+    )
+
+    conf_directory = (
+        Path(__file__)
+        .resolve()
+        .parent
+        .parent
+        / "conf"
+    )
+
+    matches = []
+
+    for path in sorted(
+        conf_directory.glob("*.yaml")
+    ):
+        if "layout" not in path.name.lower():
+            continue
+
+        with path.open(
+            "r",
+            encoding="utf-8",
+        ) as file:
+            data = yaml.safe_load(
+                file
+            )
+
+        if not isinstance(
+            data,
+            dict,
+        ):
+            continue
+
+        pack = data.get(
+            "pack"
+        )
+
+        if not isinstance(
+            pack,
+            dict,
+        ):
+            continue
+
+        aspect_ratio = pack.get(
+            "aspect_ratio"
+        )
+
+        if not isinstance(
+            aspect_ratio,
+            (int, float),
+        ):
+            continue
+
+        if abs(
+            aspect_ratio
+            - target_ar
+        ) < 0.001:
+            matches.append(
+                path
+            )
+
+    if not matches:
+        raise ValueError(
+            "No layout YAML file matches "
+            f"target frame aspect ratio "
+            f"{target_ar:.4f}"
+        )
+
+    if len(matches) > 1:
+        names = ", ".join(
+            str(path.name)
+            for path in matches
+        )
+
+        raise ValueError(
+            "Multiple layout YAML files match "
+            f"target frame aspect ratio "
+            f"{target_ar:.4f}: "
+            f"{names}"
+        )
+
+    return matches[0]
 
 def process(
     context: dict,
@@ -1161,12 +1250,9 @@ def process(
     )
 
     layouts_path = (
-        Path(__file__)
-        .resolve()
-        .parent
-        .parent
-        / "conf"
-        / "layouts.yaml"
+        find_layouts_file(
+            config
+        )
     )
 
     templates = load_templates(
@@ -1180,6 +1266,9 @@ def process(
 
     context["pack"] = {
         "layouts": derived,
+        "layouts_file": str(
+            layouts_path
+        ),
         "grouping": config.get(
             "grouping",
             "monthly",
@@ -1265,6 +1354,11 @@ def process(
         "report",
         False,
     ):
+        print(
+            f"\nLayout file: "
+            f"{layouts_path.name}"
+        )
+
         report_summary(
             derived
         )

@@ -913,3 +913,89 @@ def find_layouts_file(
         matches,
         key=lambda path: len(path.name),
     )
+
+def is_explicit_group(
+    group: tuple,
+) -> bool:
+    return any(
+        value is not None
+        for field, value in group[1:]
+    )
+
+def select_best_template(
+    aspect_ratios: list[float],
+    templates: list[dict],
+) -> tuple[dict, list[int]] | None:
+    """
+    Select the template that minimizes the mean
+    squared aspect-ratio difference.
+
+    Return the selected template and a list of
+    original photo indices in template cell order.
+
+    Ties preserve the original photo order and
+    template order.
+
+    Return None if no compatible template exists.
+    """
+    count = len(aspect_ratios)
+
+    if count == 0:
+        return None
+
+    photo_order = sorted(
+        range(count),
+        key=lambda index: aspect_ratios[index],
+    )
+
+    best_template = None
+    best_assignment = None
+    best_error = float("inf")
+
+    for template in templates:
+        cells = template["cells"]
+
+        if len(cells) != count:
+            continue
+
+        cell_ratios = [
+            cell["width"] / cell["height"]
+            for cell in cells
+        ]
+
+        cell_order = sorted(
+            range(count),
+            key=lambda index: cell_ratios[index],
+        )
+
+        error = sum(
+            (
+                aspect_ratios[photo_index]
+                - cell_ratios[cell_index]
+            ) ** 2
+            for photo_index, cell_index in zip(
+                photo_order,
+                cell_order,
+            )
+        ) / count
+
+        if error < best_error:
+            assignment = [0] * count
+
+            for photo_index, cell_index in zip(
+                photo_order,
+                cell_order,
+            ):
+                assignment[cell_index] = photo_index
+
+            best_template = template
+            best_assignment = assignment
+            best_error = error
+
+    if best_template is None:
+        return None
+
+    return (
+        best_template,
+        best_assignment,
+    )

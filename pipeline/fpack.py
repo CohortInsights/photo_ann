@@ -1,0 +1,340 @@
+from pathlib import Path
+
+from util.time_group import group_photos
+from util.image import get_pillow_image
+
+from util.packing import (
+    validate_config,
+    find_layouts_file,
+    load_templates,
+    derive_layouts,
+    classify_photos,
+    is_explicit_group,
+    select_best_template,
+    assign_templates,
+    get_assigned_template,
+)
+
+
+def assign_explicit_group(
+    group_photos: list[dict],
+    aspect_ratios: dict,
+    derived: dict,
+    photo_indices: dict,
+) -> list[dict]:
+
+    count = len(group_photos)
+
+    candidates = derived["templates"].get(
+        count,
+        [],
+    )
+
+    ratios = [
+        aspect_ratios[photo_indices[id(photo)]]
+        for photo in group_photos
+    ]
+
+    result = select_best_template(
+        ratios,
+        candidates,
+    )
+
+    if result is None:
+        return []
+
+    template, order = result
+
+    return [
+        {
+            "cells": count,
+            "template": template["name"],
+            "priority": template["priority"],
+            "photos": [
+                photo_indices[id(group_photos[index])]
+                for index in order
+            ],
+        }
+    ]
+
+
+def report_assignments(
+    context: dict,
+) -> None:
+
+    fpack = context["fpack"]
+
+    derived = fpack["layouts"]
+    groups = fpack["groups"]
+    assignments = fpack["assignments"]
+    methods = fpack["methods"]
+    aspect_ratios = fpack["aspect_ratios"]
+
+    photos = context["photos"]
+    frame = derived["frame"]
+
+    print("\nFootprint packing:")
+
+    print(
+        f"  Layout file: "
+        f"{Path(fpack['layouts_file']).name}"
+    )
+
+    print(
+        f"  Frame: "
+        f"{frame['width']} x {frame['height']}"
+    )
+
+    print(f"  Photos: {len(photos)}")
+    print(f"  Groups: {len(groups)}")
+
+    print("\nFootprint template assignments:")
+
+    for group, group_assignments in assignments.items():
+
+        print(f"\n  Group: {group}")
+        print(f"    Photos: {len(groups[group])}")
+        print(f"    Method: {methods[group]}")
+
+        if methods[group] == "aspect-ratio optimization":
+            candidates = derived["templates"].get(
+                len(groups[group]),
+                [],
+            )
+
+            print(
+                f"    Candidate templates: "
+                f"{len(candidates)}"
+            )
+
+        if not group_assignments:
+            print(
+                "    WARNING: No compatible "
+                "template found"
+            )
+            continue
+
+        for assignment in group_assignments:
+
+            template = get_assigned_template(
+                derived,
+                assignment,
+            )
+
+            cells = template["cells"]
+            indices = assignment["photos"]
+
+            cell_ratios = [
+                cell["width"] / cell["height"]
+                for cell in cells
+            ]
+
+            photo_ratios = [
+                aspect_ratios[index]
+                for index in indices
+            ]
+
+            error = sum(
+                (photo_ar - cell_ar) ** 2
+                for photo_ar, cell_ar in zip(
+                    photo_ratios,
+                    cell_ratios,
+                )
+            ) / len(cells)
+
+            print(
+                f"\n    Template: "
+                f"{template['name']}"
+            )
+
+            print(
+                f"    Mean squared AR error: "
+                f"{error:.6f}"
+            )
+
+            print(
+                f"    {'Cell':>4} "
+                f"{'Index':>5} "
+                f"{'Photo':<30} "
+                f"{'Photo AR':>9} "
+                f"{'Cell AR':>9}"
+            )
+
+            for cell_index, photo_index in enumerate(
+                indices
+            ):
+
+                photo = photos[photo_index]
+
+                source_path = photo.get(
+                    "source",
+                    {},
+                ).get(
+                    "original_image_path",
+                    "",
+                )
+
+                filename = (
+                    Path(source_path).name
+                    if source_path
+                    else str(photo_index)
+                )
+
+                print(
+                    f"    {cell_index:>4} "
+                    f"{photo_index:>5} "
+                    f"{filename:<30} "
+                    f"{photo_ratios[cell_index]:>9.4f} "
+                    f"{cell_ratios[cell_index]:>9.4f}"
+                )
+
+    assigned_indices = [
+        index
+        for group_assignments in assignments.values()
+        for assignment in group_assignments
+        for index in assignment["photos"]
+    ]
+
+    assigned_count = len(set(assigned_indices))
+
+    composition_count = sum(
+        len(group_assignments)
+        for group_assignments in assignments.values()
+    )
+
+    print("\nFootprint packing summary:")
+
+    print(f"  Input photos:       {len(photos)}")
+    print(f"  Assigned photos:    {assigned_count}")
+    print(f"  Compositions:       {composition_count}")
+
+    print(
+        f"  Unassigned photos:  "
+        f"{len(photos) - assigned_count}"
+    )
+
+    print(
+        f"  Duplicate assignments: "
+        f"{len(assigned_indices) - assigned_count}"
+    )
+
+
+def process(
+    context: dict,
+    config: dict,
+) -> None:
+
+    validate_config(config)
+
+    layouts_path = find_layouts_file(
+        config
+    )
+
+    templates = load_templates(
+        layouts_path
+    )
+
+    derived = derive_layouts(
+        templates,
+        config,
+    )
+
+    photos = context.get(
+        "photos",
+        [],
+    )
+
+    groups = context.get(
+        "groups"
+    )
+
+    if groups is None:
+        groups = group_photos(
+            photos,
+            config.get(
+                "grouping",
+                "monthly",
+            ),
+        )
+
+    photo_indices = {
+        id(photo): index
+        for index, photo in enumerate(photos)
+    }
+
+    # Use original source dimensions for footprint
+    # aspect-ratio optimization.
+
+    aspect_ratios = {}
+
+    for index, photo in enumerate(photos):
+
+        _, source_image = get_pillow_image(
+            context,
+            photo,
+            include_source=True,
+        )
+
+        width, height = source_image.size
+
+        aspect_ratios[index] = width / height
+
+    assignments = {}
+    methods = {}
+
+    for group, members in groups.items():
+
+        explicit = (
+            isinstance(group, tuple)
+            and is_explicit_group(group)
+        )
+
+        if explicit:
+
+            methods[group] = (
+                "aspect-ratio optimization"
+            )
+
+            assignments[group] = assign_explicit_group(
+                members,
+                aspect_ratios,
+                derived,
+                photo_indices,
+            )
+
+        else:
+
+            methods[group] = (
+                "conventional packing"
+            )
+
+            single_group = {
+                group: members
+            }
+
+            classify_photos(
+                context,
+                single_group,
+                config,
+            )
+
+            result = assign_templates(
+                single_group,
+                derived,
+                photo_indices,
+                config,
+            )
+
+            assignments[group] = result[group]
+
+    context["fpack"] = {
+        "layouts": derived,
+        "layouts_file": str(layouts_path),
+        "groups": groups,
+        "assignments": assignments,
+        "methods": methods,
+        "aspect_ratios": aspect_ratios,
+    }
+
+    if config.get("report", False):
+        report_assignments(context)

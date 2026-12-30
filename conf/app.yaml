@@ -63,6 +63,20 @@ pipeline:
       landscape_min: 1.2
       extreme_landscape_min: 2.0
 
+  footprint:
+    module: fpack
+    enabled: true
+    report: true
+    grouping: daily
+    minimum_scaling: 0.80
+
+    ar:
+      extreme_portrait_max: 0.5
+      portrait_max: 0.8
+      landscape_min: 1.2
+      extreme_landscape_min: 2.0
+
+
   draw_annotations:
     module: annotation
     enabled: true

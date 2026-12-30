@@ -6,7 +6,7 @@ pipeline:
 
   pack_photos:
     module: pack
-    enabled: true
+    enabled: false
     report: true
     grouping: daily
     layouts: layouts-16-9.yaml
@@ -16,8 +16,19 @@ pipeline:
       width: 3840
       height: 2160
 
-  export_photos:
+  footprint:
     enabled: true
+    report: true
+    grouping: daily
+    layouts: compact-layouts-16-9.yaml
+    minimum_scaling: 0.125
+
+    frame:
+      width: 3840
+      height: 2160
+
+  export_photos:
+    enabled: false
     format: jpg
     file_prefix: 'P{index:03d}_{photo.year_month_day}_'
     output_directory: '/Users/rogerchylla/Downloads/2026Utah-4K'

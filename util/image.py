@@ -7,24 +7,86 @@ from PIL import (
     ImageOps,
 )
 
-
 def get_photo_dimensions(
     context: dict,
-    photo: dict
+    photo: dict,
+    original: bool = False,
 ) -> tuple[int, int]:
     """
-    Return the dimensions of the current
-    visually oriented in-memory image.
+    Return the visually oriented dimensions of
+    the current or original source image.
+
+    Obtain dimensions without decoding pixel
+    data or creating a Pillow image copy.
+
+    If original is True, obtain dimensions
+    from the immutable original source file.
+
+    Otherwise, respect the current in-memory
+    image state, including byte-level changes.
     """
-    image = get_pillow_image(
-        context,
-        photo,
+
+    def oriented_dimensions(
+        image: Image.Image,
+    ) -> tuple[int, int]:
+
+        width, height = image.size
+
+        orientation = image.getexif().get(
+            274,
+            1,
+        )
+
+        if orientation in (5, 6, 7, 8):
+            return height, width
+
+        return width, height
+
+    if original:
+        source_path = photo["source"].get(
+            "original_image_path"
+        )
+
+        if source_path is None:
+            raise ValueError(
+                "Photo does not contain "
+                "original_image_path"
+            )
+
+        with Image.open(source_path) as image:
+            return oriented_dimensions(image)
+
+    current_image = photo.get("image")
+
+    if isinstance(
+        current_image,
+        Image.Image,
+    ):
+        return current_image.size
+
+    image_path = photo["source"]["image_path"]
+
+    cache = context.get(
+        "image_cache",
+        {},
     )
 
-    return (
-        image.width,
-        image.height,
-    )
+    data = cache.get(image_path)
+
+    if data is not None:
+        position = data.tell()
+
+        try:
+            data.seek(0)
+
+            with Image.open(data) as image:
+                return oriented_dimensions(image)
+
+        finally:
+            data.seek(position)
+
+    with Image.open(image_path) as image:
+        return oriented_dimensions(image)
 
 def get_image(
     context: dict,

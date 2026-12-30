@@ -2,6 +2,7 @@ from pathlib import Path
 
 from util.time_group import group_photos
 from util.image import get_pillow_image
+from util.image import get_photo_dimensions
 
 from util.packing import (
     validate_config,
@@ -263,19 +264,18 @@ def process(
     }
 
     # Use original source dimensions for footprint
-    # aspect-ratio optimization.
+    # aspect-ratio optimization without decoding
+    # the image pixel data.
 
     aspect_ratios = {}
 
     for index, photo in enumerate(photos):
 
-        _, source_image = get_pillow_image(
+        width, height = get_photo_dimensions(
             context,
             photo,
-            include_source=True,
+            original=True,
         )
-
-        width, height = source_image.size
 
         aspect_ratios[index] = width / height
 

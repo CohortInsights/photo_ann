@@ -22,6 +22,7 @@ pipeline:
     grouping: daily
     layouts: compact-layouts-16-9.yaml
     minimum_scaling: 0.125
+    output_directory: '/Users/rogerchylla/Downloads/2026-Utah/footprints'
 
     frame:
       width: 3840

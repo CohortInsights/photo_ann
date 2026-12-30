@@ -3,6 +3,8 @@ from pathlib import Path
 from util.time_group import group_photos
 from util.image import get_pillow_image
 from util.image import get_photo_dimensions
+from util.footprint import calculate_footprint
+from util.footprint_pdf import generate_footprint_pdfs
 
 from util.packing import (
     validate_config,
@@ -219,6 +221,154 @@ def report_assignments(
         f"{len(assigned_indices) - assigned_count}"
     )
 
+def calculate_footprints(
+    context: dict,
+) -> None:
+
+    fpack = context["fpack"]
+
+    derived = fpack["layouts"]
+    assignments = fpack["assignments"]
+    source_dimensions = fpack["source_dimensions"]
+
+    for group_assignments in assignments.values():
+
+        for assignment in group_assignments:
+
+            template = get_assigned_template(
+                derived,
+                assignment,
+            )
+
+            footprints = []
+
+            for cell, photo_index in zip(
+                template["cells"],
+                assignment["photos"],
+            ):
+
+                width, height = (
+                    source_dimensions[photo_index]
+                )
+
+                geometry = calculate_footprint(
+                    width,
+                    height,
+                    cell,
+                )
+
+                geometry["photo_index"] = (
+                    photo_index
+                )
+
+                footprints.append(geometry)
+
+            assignment["footprints"] = footprints
+
+def report_footprints(
+    context: dict,
+) -> None:
+
+    fpack = context["fpack"]
+    photos = context["photos"]
+
+    print("\nInitial footprint geometry:")
+
+    composition_index = 0
+
+    for group, group_assignments in (
+        fpack["assignments"].items()
+    ):
+
+        for assignment in group_assignments:
+
+            composition_index += 1
+
+            print(
+                f"\n  Composition "
+                f"{composition_index}: "
+                f"{assignment['template']}"
+            )
+
+            print(f"    Group: {group}")
+
+            for geometry in assignment["footprints"]:
+
+                photo_index = geometry["photo_index"]
+
+                photo = photos[photo_index]
+
+                filename = Path(
+                    photo["source"][
+                        "original_image_path"
+                    ]
+                ).name
+
+                source = geometry["source"]
+                cell = geometry["cell"]
+                footprint = geometry["footprint"]
+                transform = geometry["transform"]
+                extent = geometry["source_extent"]
+
+                retained_fraction = (
+                    footprint["width"]
+                    * footprint["height"]
+                    / (
+                        source["width"]
+                        * source["height"]
+                    )
+                )
+
+                print(
+                    f"\n    Photo {photo_index}: "
+                    f"{filename}"
+                )
+
+                print(
+                    f"      Source: "
+                    f"{source['width']} x "
+                    f"{source['height']}"
+                )
+
+                print(
+                    f"      Cell: "
+                    f"x={cell['x']}, "
+                    f"y={cell['y']}, "
+                    f"w={cell['width']}, "
+                    f"h={cell['height']}"
+                )
+
+                print(
+                    f"      Footprint: "
+                    f"x={footprint['x']:.2f}, "
+                    f"y={footprint['y']:.2f}, "
+                    f"w={footprint['width']:.2f}, "
+                    f"h={footprint['height']:.2f}"
+                )
+
+                print(
+                    f"      Retained area: "
+                    f"{retained_fraction:.2%}"
+                )
+
+                print(
+                    f"      Scale: "
+                    f"{transform['scale']:.6f}"
+                )
+
+                print(
+                    f"      Translation: "
+                    f"({transform['translate_x']:.2f}, "
+                    f"{transform['translate_y']:.2f})"
+                )
+
+                print(
+                    f"      Source extent: "
+                    f"x={extent['x']:.2f}, "
+                    f"y={extent['y']:.2f}, "
+                    f"w={extent['width']:.2f}, "
+                    f"h={extent['height']:.2f}"
+                )
 
 def process(
     context: dict,
@@ -263,10 +413,7 @@ def process(
         for index, photo in enumerate(photos)
     }
 
-    # Use original source dimensions for footprint
-    # aspect-ratio optimization without decoding
-    # the image pixel data.
-
+    source_dimensions = {}
     aspect_ratios = {}
 
     for index, photo in enumerate(photos):
@@ -275,6 +422,11 @@ def process(
             context,
             photo,
             original=True,
+        )
+
+        source_dimensions[index] = (
+            width,
+            height,
         )
 
         aspect_ratios[index] = width / height
@@ -334,7 +486,16 @@ def process(
         "assignments": assignments,
         "methods": methods,
         "aspect_ratios": aspect_ratios,
+        "source_dimensions": source_dimensions,
     }
+
+    calculate_footprints(context)
 
     if config.get("report", False):
         report_assignments(context)
+        report_footprints(context)
+
+    generate_footprint_pdfs(
+        context,
+        Path(config["output_directory"]),
+    )

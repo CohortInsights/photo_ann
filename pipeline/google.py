@@ -9,50 +9,57 @@ def report_parsed_descriptions(
     photos: list[dict]
 ) -> None:
     reported = False
+    warnings = []
+
+    group_pattern = re.compile(
+        r"(?:^|[.\n;])\s*group\b",
+        re.IGNORECASE
+    )
 
     for photo in photos:
-        canonical = (
-            photo[
-                "metadata"
-            ][
-                "canonical"
-            ]
+        canonical = photo["metadata"]["canonical"]
+
+        user = canonical.get("user", {})
+        description = canonical.get("description") or ""
+
+        filename = (
+            canonical
+            .get("source", {})
+            .get("filename", "<unknown>")
         )
 
-        user = canonical.get(
-            "user",
-            {}
-        )
+        #
+        # Detect a possible group assignment that
+        # was not successfully parsed.
+        #
+        if (
+            group_pattern.search(description)
+            and not user.get("group")
+        ):
+            warnings.append(
+                (filename, description)
+            )
 
         if not user:
             continue
 
         if not reported:
-            print(
-                "\nParsed descriptions:"
-            )
+            print("\nParsed descriptions:")
             reported = True
 
-        filename = (
-            canonical
-            .get(
-                "source",
-                {}
-            )
-            .get(
-                "filename",
-                "<unknown>"
-            )
-        )
-
-        print(
-            f"\n  {filename}"
-        )
+        print(f"\n  {filename}")
 
         for key, value in user.items():
-            print(
-                f"    {key}: {value}"
-            )
+            print(f"    {key}: {value}")
+
+    if warnings:
+        print("\nWARNING: Possible malformed group assignments:")
+
+        for filename, description in warnings:
+            print(f"\n  {filename}")
+            print(f"    Description: {description!r}")
+
+        print(f"\n  Total warnings: {len(warnings)}")
 
 def parse_description(
     description: str
@@ -63,20 +70,16 @@ def parse_description(
     pattern = re.compile(
         r"(?:^|\.\s*)"
         r"([A-Za-z_][A-Za-z0-9_ ]*)"
-        r"\s*:\s*"
+        r"\s*[:;]\s*"
     )
 
     matches = list(
-        pattern.finditer(
-            description
-        )
+        pattern.finditer(description)
     )
 
     parsed = {}
 
-    for index, match in enumerate(
-        matches
-    ):
+    for index, match in enumerate(matches):
         key = (
             match.group(1)
             .strip()
@@ -87,42 +90,23 @@ def parse_description(
         value_start = match.end()
 
         if index + 1 < len(matches):
-            value_end = (
-                matches[index + 1]
-                .start()
-            )
+            value_end = matches[index + 1].start()
         else:
-            value_end = len(
-                description
-            )
+            value_end = len(description)
 
         value = (
-            description[
-                value_start:value_end
-            ]
+            description[value_start:value_end]
             .strip()
             .rstrip(".")
             .strip()
         )
 
         #
-        # Tolerate descriptions accidentally entered as:
-        #
-        #     Group 1:
-        #
-        # rather than:
-        #
-        #     Group: 1
-        #
-        # After key normalization, "Group 1" becomes
-        # "group_1".  If there is no explicit value,
-        # interpret the final key component as the value.
+        # Tolerate reversed syntax such as
+        # "Group 23:" instead of "Group: 23".
         #
         if not value and "_" in key:
-            key, value = key.rsplit(
-                "_",
-                1
-            )
+            key, value = key.rsplit("_", 1)
 
         parsed[key] = value
 

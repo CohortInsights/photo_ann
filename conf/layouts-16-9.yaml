@@ -1,86 +1,147 @@
 pack:
   aspect_ratio: 1.7778
+
   templates:
+
     1:
+      # L
       - name: full
         cells:
           - {x: 0.0, y: 0.0, width: 1.0, height: 1.0}
 
     2:
+      # P + B
       - name: narrow_balanced
         cells:
           - {x: 0.0, y: 0.0, width: 0.35, height: 1.0}
           - {x: 0.35, y: 0.0, width: 0.65, height: 1.0}
 
+      # B + B
       - name: vertical_split
         cells:
           - {x: 0.0, y: 0.0, width: 0.5, height: 1.0}
           - {x: 0.5, y: 0.0, width: 0.5, height: 1.0}
 
+      # EL + EL
       - name: horizontal_split
         cells:
           - {x: 0.0, y: 0.0, width: 1.0, height: 0.5}
           - {x: 0.0, y: 0.5, width: 1.0, height: 0.5}
 
-      - name: landscaped_pair_centered
+      # L + L
+      - name: landscape_pair_centered
         cells:
           - {x: 0.0, y: 0.166667, width: 0.5, height: 0.666667}
           - {x: 0.5, y: 0.166667, width: 0.5, height: 0.666667}
 
-      - name: portrait_balanced
+      # B + L
+      - name: balanced_landscape
         cells:
           - {x: 0.0, y: 0.0, width: 0.5, height: 1.0}
           - {x: 0.5, y: 0.166667, width: 0.5, height: 0.666667}
 
+      # EP + B
+      - name: extreme_portrait_balanced
+        cells:
+          - {x: 0.115, y: 0.0, width: 0.26, height: 1.0}
+          - {x: 0.375, y: 0.0, width: 0.51, height: 1.0}
+
+      # P + P
+      - name: portrait_pair_centered
+        cells:
+          - {x: 0.078125, y: 0.0, width: 0.421875, height: 1.0}
+          - {x: 0.5, y: 0.0, width: 0.421875, height: 1.0}
+
+      # P + L
+      - name: portrait_landscape
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.4, height: 1.0}
+          - {x: 0.4, y: 0.125, width: 0.6, height: 0.75}
+
     3:
-      # EP + L + L
+      # P + EL + EL
       - name: narrow_dual_wide
         cells:
           - {x: 0.0, y: 0.0, width: 0.4, height: 1.0}
-          - {x: 0.4, y: 0.0, width: 0.60, height: 0.5}
-          - {x: 0.4, y: 0.5, width: 0.60, height: 0.5}
+          - {x: 0.4, y: 0.0, width: 0.6, height: 0.5}
+          - {x: 0.4, y: 0.5, width: 0.6, height: 0.5}
 
-      # EP + L + L
+      # P + L + L
       - name: portrait_dual_landscape
         cells:
           - {x: 0.05, y: 0.0, width: 0.4, height: 1.0}
-          - {x: 0.5, y: 0.0, width: 0.50, height: 0.5}
-          - {x: 0.5, y: 0.5, width: 0.50, height: 0.5}
+          - {x: 0.5, y: 0.0, width: 0.5, height: 0.5}
+          - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
 
-      # EP + EP + EP
+      # P + P + P
       - name: three_columns
         cells:
-          - {x: 0.000, y: 0.0, width: 0.333, height: 1.0}
+          - {x: 0.0, y: 0.0, width: 0.333, height: 1.0}
           - {x: 0.333, y: 0.0, width: 0.334, height: 1.0}
           - {x: 0.667, y: 0.0, width: 0.333, height: 1.0}
 
       # EL + EL + EL
       - name: three_rows
         cells:
-          - {x: 0.0, y: 0.000, width: 1.0, height: 0.333}
+          - {x: 0.0, y: 0.0, width: 1.0, height: 0.333}
           - {x: 0.0, y: 0.333, width: 1.0, height: 0.334}
           - {x: 0.0, y: 0.667, width: 1.0, height: 0.333}
 
-      # P + L + L
+      # B + L + L
       - name: vertical_split
         cells:
           - {x: 0.0, y: 0.0, width: 0.5, height: 1.0}
           - {x: 0.5, y: 0.0, width: 0.5, height: 0.5}
           - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
 
-      # EL + L + L
+      # L + L + EL
       - name: horizontal_split
         cells:
           - {x: 0.0, y: 0.0, width: 1.0, height: 0.5}
           - {x: 0.0, y: 0.5, width: 0.5, height: 0.5}
           - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
 
-      # P + B + EL
+      # B + L + EL
       - name: balanced_landscape_extreme
         cells:
           - {x: 0.0, y: 0.0, width: 0.485, height: 1.0}
           - {x: 0.485, y: 0.0, width: 0.515, height: 0.6}
           - {x: 0.485, y: 0.6, width: 0.515, height: 0.4}
+
+      # EP + L + L
+      - name: extreme_portrait_two_landscape
+        cells:
+          - {x: 0.115, y: 0.0, width: 0.26, height: 1.0}
+          - {x: 0.375, y: 0.0, width: 0.51, height: 0.5}
+          - {x: 0.375, y: 0.5, width: 0.51, height: 0.5}
+
+      # EP + EP + EP
+      - name: three_extreme_portraits_centered
+        cells:
+          - {x: 0.095, y: 0.0, width: 0.27, height: 1.0}
+          - {x: 0.365, y: 0.0, width: 0.27, height: 1.0}
+          - {x: 0.635, y: 0.0, width: 0.27, height: 1.0}
+
+      # P + B + L
+      - name: portrait_balanced_landscape
+        cells:
+          - {x: 0.05, y: 0.0, width: 0.4, height: 1.0}
+          - {x: 0.6, y: 0.0, width: 0.3, height: 0.5}
+          - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
+
+      # P + B + B
+      - name: portrait_two_balanced
+        cells:
+          - {x: 0.14, y: 0.0, width: 0.42, height: 1.0}
+          - {x: 0.56, y: 0.0, width: 0.3, height: 0.5}
+          - {x: 0.56, y: 0.5, width: 0.3, height: 0.5}
+
+      # P + B + EL
+      - name: portrait_balanced_extreme_landscape
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.4, height: 1.0}
+          - {x: 0.5, y: 0.0, width: 0.4, height: 0.65}
+          - {x: 0.4, y: 0.65, width: 0.6, height: 0.35}
 
     4:
       # L + L + L + L
@@ -91,6 +152,7 @@ pack:
           - {x: 0.0, y: 0.5, width: 0.5, height: 0.5}
           - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
 
+      # B + B + L + L
       - name: two_landscape_two_balanced
         cells:
           - {x: 0.1, y: 0.0, width: 0.5, height: 0.5}
@@ -98,11 +160,43 @@ pack:
           - {x: 0.1, y: 0.5, width: 0.5, height: 0.5}
           - {x: 0.6, y: 0.5, width: 0.3, height: 0.5}
 
+      # B + L + L + L
+      - name: one_balanced_three_landscape
+        cells:
+          - {x: 0.1, y: 0.0, width: 0.3, height: 0.5}
+          - {x: 0.4, y: 0.0, width: 0.5, height: 0.5}
+          - {x: 0.0, y: 0.5, width: 0.5, height: 0.5}
+          - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
+
+      # P + P + L + L
+      - name: two_portrait_two_landscape
+        cells:
+          - {x: 0.128125, y: 0.0, width: 0.24375, height: 0.555556}
+          - {x: 0.628125, y: 0.444444, width: 0.24375, height: 0.555556}
+          - {x: 0.375, y: 0.0, width: 0.46875, height: 0.444444}
+          - {x: 0.156245, y: 0.555556, width: 0.46875, height: 0.444444}
+
+      # P + B + L + L
+      - name: portrait_balanced_two_landscape
+        cells:
+          - {x: 0.190622, y: 0.0, width: 0.24375, height: 0.555556}
+          - {x: 0.5625, y: 0.444444, width: 0.3125, height: 0.555556}
+          - {x: 0.4375, y: 0.0, width: 0.4375, height: 0.444444}
+          - {x: 0.125, y: 0.555556, width: 0.4375, height: 0.444444}
+
+      # B + B + B + L
+      - name: three_balanced_one_landscape
+        cells:
+          - {x: 0.1, y: 0.0, width: 0.3, height: 0.5}
+          - {x: 0.4, y: 0.0, width: 0.3, height: 0.5}
+          - {x: 0.1, y: 0.5, width: 0.3, height: 0.5}
+          - {x: 0.4, y: 0.5, width: 0.5, height: 0.5}
+
     5:
       # B + B + B + L + L
-      - name: three_above_two_below
+      - name: three_above_two
         cells:
-          - {x: 0.000000, y: 0.0, width: 0.333333, height: 0.5}
+          - {x: 0.0, y: 0.0, width: 0.333333, height: 0.5}
           - {x: 0.333333, y: 0.0, width: 0.333334, height: 0.5}
           - {x: 0.666667, y: 0.0, width: 0.333333, height: 0.5}
           - {x: 0.0, y: 0.5, width: 0.5, height: 0.5}
@@ -112,9 +206,9 @@ pack:
       # B + B + B + B + B + B
       - name: grid_3x2
         cells:
-          - {x: 0.000000, y: 0.0, width: 0.333333, height: 0.5}
+          - {x: 0.0, y: 0.0, width: 0.333333, height: 0.5}
           - {x: 0.333333, y: 0.0, width: 0.333334, height: 0.5}
           - {x: 0.666667, y: 0.0, width: 0.333333, height: 0.5}
-          - {x: 0.000000, y: 0.5, width: 0.333333, height: 0.5}
+          - {x: 0.0, y: 0.5, width: 0.333333, height: 0.5}
           - {x: 0.333333, y: 0.5, width: 0.333334, height: 0.5}
           - {x: 0.666667, y: 0.5, width: 0.333333, height: 0.5}

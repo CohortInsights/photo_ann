@@ -195,50 +195,93 @@ def get_photo_datetime(
 
 def get_pillow_image(
     context: dict,
-    photo: dict
-) -> Image.Image:
+    photo: dict,
+    include_source: bool = False,
+) -> Image.Image | tuple[
+    Image.Image,
+    Image.Image,
+]:
     """
-    Return the current image as a Pillow Image.
+    Return the current photo as a visually
+    oriented Pillow image.
 
-    EXIF orientation is normalized when JPEG bytes
-    are first decoded so all downstream processing
-    operates on visually oriented pixels.
+    If include_source is True, also return
+    the immutable original source image as:
 
-    If a Pillow representation already exists, it is used
-    directly without JPEG encoding or decoding.
-
-    The returned image is a copy and may be safely modified
-    by the caller.
+        (current_image, source_image)
     """
-    processed_image = photo.get(
+
+    current_image = photo.get(
         "image"
     )
 
     if isinstance(
-        processed_image,
-        Image.Image
+        current_image,
+        Image.Image,
     ):
-        return processed_image.copy()
+        image = current_image.copy()
 
-    image_data = get_image(
-        context,
-        photo
-    )
-
-    with Image.open(
-        image_data
-    ) as image:
-        oriented = ImageOps.exif_transpose(
-            image
+    else:
+        data = get_image(
+            context,
+            photo,
         )
 
-        result = oriented.convert(
-            "RGB"
-        ).copy()
+        data.seek(0)
 
-    image_data.seek(0)
+        with Image.open(data) as source:
+            image = ImageOps.exif_transpose(
+                source
+            )
 
-    return result
+            if image.mode != "RGB":
+                image = image.convert(
+                    "RGB"
+                )
+
+            image = image.copy()
+
+        data.seek(0)
+
+    if not include_source:
+        return image
+
+    source_path = photo[
+        "source"
+    ].get(
+        "original_image_path"
+    )
+
+    if source_path is None:
+        raise ValueError(
+            "Photo does not contain "
+            "original_image_path"
+        )
+
+    with Image.open(
+        source_path
+    ) as source:
+        source_image = (
+            ImageOps.exif_transpose(
+                source
+            )
+        )
+
+        if source_image.mode != "RGB":
+            source_image = (
+                source_image.convert(
+                    "RGB"
+                )
+            )
+
+        source_image = (
+            source_image.copy()
+        )
+
+    return (
+        image,
+        source_image,
+    )
 
 def set_pillow_image(
     context: dict,

@@ -16,6 +16,7 @@ pipeline:
 
   strip_metadata:
     module: strip
+    run_by_default: true
     enabled: true
     report: true
 
@@ -29,6 +30,7 @@ pipeline:
 
   cluster_photos:
     module: cluster
+    run_by_default: true
     enabled: true
     report: true
 

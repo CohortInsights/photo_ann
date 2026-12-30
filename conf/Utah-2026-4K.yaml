@@ -15,13 +15,6 @@ pipeline:
       width: 3840
       height: 2160
 
-  draw_annotations:
-    format: "{photo.year_month_day}"
-    enabled: true
-
-    fields:
-      - photo.year_month_day
-
   export_photos:
     enabled: true
     format: jpg

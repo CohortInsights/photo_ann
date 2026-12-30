@@ -50,7 +50,6 @@ def merge_config(
 
     return result
 
-
 def load_context(
     app_config_path: Path,
     run_config_path: Path
@@ -63,11 +62,39 @@ def load_context(
         run_config_path
     )
 
-    return merge_config(
+    context = merge_config(
         app_config,
         run_config
     )
 
+    run_pipeline = run_config.get(
+        "pipeline",
+        {}
+    )
+
+    merged_pipeline = context.get(
+        "pipeline",
+        {}
+    )
+
+    #
+    # Include stages explicitly declared in the run
+    # configuration or designated to run by default.
+    #
+    context["pipeline"] = {
+        stage_name: stage_config
+        for stage_name, stage_config
+        in merged_pipeline.items()
+        if (
+            stage_name in run_pipeline
+            or stage_config.get(
+                "run_by_default",
+                False
+            )
+        )
+    }
+
+    return context
 
 def resolve_output(
     context: dict,

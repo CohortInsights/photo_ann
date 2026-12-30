@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+
+# Generated layout visualizations
+rendered_layouts/

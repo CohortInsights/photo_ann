@@ -9,6 +9,7 @@ pipeline:
     enabled: true
     report: true
     grouping: daily
+    layouts: layouts-16-9.yaml
     minimum_scaling: 0.125
 
     frame:

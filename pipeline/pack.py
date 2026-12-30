@@ -1063,13 +1063,6 @@ def compose_packed_photos(
 def find_layouts_file(
     config: dict,
 ) -> Path:
-    frame = config["frame"]
-
-    target_ar = (
-        frame["width"]
-        / frame["height"]
-    )
-
     conf_directory = (
         Path(__file__)
         .resolve()
@@ -1078,11 +1071,25 @@ def find_layouts_file(
         / "conf"
     )
 
+    # Explicit layout file override
+    if "layouts" in config:
+        layouts_path = conf_directory / config["layouts"]
+
+        if not layouts_path.is_file():
+            raise FileNotFoundError(
+                f"Layout YAML file not found: "
+                f"{layouts_path}"
+            )
+
+        return layouts_path
+
+    # Automatic selection by aspect ratio
+    frame = config["frame"]
+    target_ar = frame["width"] / frame["height"]
+
     matches = []
 
-    for path in sorted(
-        conf_directory.glob("*.yaml")
-    ):
+    for path in sorted(conf_directory.glob("*.yaml")):
         if "layout" not in path.name.lower():
             continue
 
@@ -1090,43 +1097,23 @@ def find_layouts_file(
             "r",
             encoding="utf-8",
         ) as file:
-            data = yaml.safe_load(
-                file
-            )
+            data = yaml.safe_load(file)
 
-        if not isinstance(
-            data,
-            dict,
-        ):
+        if not isinstance(data, dict):
             continue
 
-        pack = data.get(
-            "pack"
-        )
+        pack = data.get("pack")
 
-        if not isinstance(
-            pack,
-            dict,
-        ):
+        if not isinstance(pack, dict):
             continue
 
-        aspect_ratio = pack.get(
-            "aspect_ratio"
-        )
+        aspect_ratio = pack.get("aspect_ratio")
 
-        if not isinstance(
-            aspect_ratio,
-            (int, float),
-        ):
+        if not isinstance(aspect_ratio, (int, float)):
             continue
 
-        if abs(
-            aspect_ratio
-            - target_ar
-        ) < 0.001:
-            matches.append(
-                path
-            )
+        if abs(aspect_ratio - target_ar) < 0.001:
+            matches.append(path)
 
     if not matches:
         raise ValueError(
@@ -1135,20 +1122,10 @@ def find_layouts_file(
             f"{target_ar:.4f}"
         )
 
-    if len(matches) > 1:
-        names = ", ".join(
-            str(path.name)
-            for path in matches
-        )
-
-        raise ValueError(
-            "Multiple layout YAML files match "
-            f"target frame aspect ratio "
-            f"{target_ar:.4f}: "
-            f"{names}"
-        )
-
-    return matches[0]
+    return min(
+        matches,
+        key=lambda path: len(path.name),
+    )
 
 def process(
     context: dict,

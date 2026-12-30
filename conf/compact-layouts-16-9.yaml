@@ -1,0 +1,102 @@
+pack:
+  aspect_ratio: 1.7778
+
+  templates:
+
+    1:
+      # L
+      - name: full
+        cells:
+          - {x: 0.0, y: 0.0, width: 1.0, height: 1.0}
+
+    2:
+      # P + B
+      - name: narrow_balanced
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.35, height: 1.0}
+          - {x: 0.35, y: 0.0, width: 0.65, height: 1.0}
+
+      # B + B
+      - name: vertical_split
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.5, height: 1.0}
+          - {x: 0.5, y: 0.0, width: 0.5, height: 1.0}
+
+      # EL + EL
+      - name: horizontal_split
+        cells:
+          - {x: 0.0, y: 0.0, width: 1.0, height: 0.5}
+          - {x: 0.0, y: 0.5, width: 1.0, height: 0.5}
+
+    3:
+      # P + EL + EL
+      - name: narrow_dual_wide
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.4, height: 1.0}
+          - {x: 0.4, y: 0.0, width: 0.6, height: 0.5}
+          - {x: 0.4, y: 0.5, width: 0.6, height: 0.5}
+
+      # P + P + P
+      - name: three_columns
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.333, height: 1.0}
+          - {x: 0.333, y: 0.0, width: 0.334, height: 1.0}
+          - {x: 0.667, y: 0.0, width: 0.333, height: 1.0}
+
+      # EL + EL + EL
+      - name: three_rows
+        cells:
+          - {x: 0.0, y: 0.0, width: 1.0, height: 0.333}
+          - {x: 0.0, y: 0.333, width: 1.0, height: 0.334}
+          - {x: 0.0, y: 0.667, width: 1.0, height: 0.333}
+
+      # B + L + L
+      - name: vertical_split
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.5, height: 1.0}
+          - {x: 0.5, y: 0.0, width: 0.5, height: 0.5}
+          - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
+
+      # L + L + EL
+      - name: horizontal_split
+        cells:
+          - {x: 0.0, y: 0.0, width: 1.0, height: 0.5}
+          - {x: 0.0, y: 0.5, width: 0.5, height: 0.5}
+          - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
+
+      # B + L + EL
+      - name: balanced_landscape_extreme
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.485, height: 1.0}
+          - {x: 0.485, y: 0.0, width: 0.515, height: 0.6}
+          - {x: 0.485, y: 0.6, width: 0.515, height: 0.4}
+
+    4:
+      # L + L + L + L
+      - name: grid_2x2
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.5, height: 0.5}
+          - {x: 0.5, y: 0.0, width: 0.5, height: 0.5}
+          - {x: 0.0, y: 0.5, width: 0.5, height: 0.5}
+          - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
+
+    5:
+      # B + B + B + L + L
+      - name: three_above_two
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.333333, height: 0.5}
+          - {x: 0.333333, y: 0.0, width: 0.333334, height: 0.5}
+          - {x: 0.666667, y: 0.0, width: 0.333333, height: 0.5}
+          - {x: 0.0, y: 0.5, width: 0.5, height: 0.5}
+          - {x: 0.5, y: 0.5, width: 0.5, height: 0.5}
+
+    6:
+      # B + B + B + B + B + B
+      - name: grid_3x2
+        cells:
+          - {x: 0.0, y: 0.0, width: 0.333333, height: 0.5}
+          - {x: 0.333333, y: 0.0, width: 0.333334, height: 0.5}
+          - {x: 0.666667, y: 0.0, width: 0.333333, height: 0.5}
+          - {x: 0.0, y: 0.5, width: 0.333333, height: 0.5}
+          - {x: 0.333333, y: 0.5, width: 0.333334, height: 0.5}
+          - {x: 0.666667, y: 0.5, width: 0.333333, height: 0.5}

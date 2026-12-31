@@ -23,8 +23,12 @@ pipeline:
     layouts: compact-layouts-16-9.yaml
     minimum_scaling: 0.125
     border_width: 10
-    output_directory: '/Users/rogerchylla/Downloads/2026-Utah/footprints'
-
+    output_directory: /Users/rogerchylla/Downloads/2026-Utah/footprints
+    key_frames:
+      cropped_positions: [0.0, 0.5, 1.0]
+      uncropped_positions: [0.5]
+      scale: [ 1.0, 0.9, 0.8 ]
+      alternate_scale: true
     frame:
       width: 3840
       height: 2160

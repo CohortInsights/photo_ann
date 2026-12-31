@@ -39,7 +39,7 @@ pipeline:
       by_fields:
         - group
 
-  pack_photos:
+  pack_photos: &packing_defaults
     module: pack
     enabled: false
     report: true
@@ -64,22 +64,14 @@ pipeline:
       extreme_landscape_min: 2.0
 
   footprint:
+    <<: *packing_defaults
     module: fpack
-    enabled: true
+    enabled: false
     report: true
-    grouping: daily
-    minimum_scaling: 0.80
-
-    ar:
-      extreme_portrait_max: 0.5
-      portrait_max: 0.8
-      landscape_min: 1.2
-      extreme_landscape_min: 2.0
-
 
   draw_annotations:
     module: annotation
-    enabled: true
+    enabled: false
     report: true
 
     font:

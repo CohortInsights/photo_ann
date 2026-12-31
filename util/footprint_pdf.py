@@ -7,6 +7,8 @@ import numpy as np
 import pymupdf
 from PIL import Image, ImageOps
 
+from util.footprint_manifest import composition_identifier
+
 MAX_PREVIEW_DIMENSION = 2000
 MAX_PAGE_DIMENSION = 1000.0
 LINE_WIDTH = 4.0
@@ -20,6 +22,7 @@ COLORS = (
 
 def composition_bounds(frame: dict, footprints: list[dict]) -> tuple:
     extents = [g["source_extent"] for g in footprints]
+    extents.extend(rect for g in footprints for rect in g.get("key_frames", []))
     return (
         min([0] + [e["x"] for e in extents]),
         min([0] + [e["y"] for e in extents]),
@@ -73,6 +76,38 @@ def pdf_rect(rect: dict, transform: dict) -> pymupdf.Rect:
     return pymupdf.Rect(x, y, x + rect["width"] * s, y + rect["height"] * s)
 
 
+def key_frame_color(image_index: int, key_frame_index: int, count: int) -> tuple:
+    """Use distinct shades of each image's base color."""
+    base = COLORS[image_index % len(COLORS)]
+    # Lighter keyframes retain the image hue, including the yellow base.
+    amount = 0.55 * key_frame_index / max(count - 1, 1)
+    return tuple(channel + (1.0 - channel) * amount for channel in base)
+
+
+def draw_key_frame_label(page, rect, label: str, color: tuple, occupied: list) -> None:
+    """Draw a small reference label, offsetting coincident labels as needed."""
+    font_size = 10
+    width = pymupdf.get_text_length(label, fontname="helv", fontsize=font_size) + 6
+    height = 15
+    x = max(2, min(rect.x0 + 3, page.rect.width - width - 2))
+    y = max(2, min(rect.y0 + 3, page.rect.height - height - 2))
+
+    # Keep labels legible even when generated rectangles share an edge.
+    candidates = [(x, y)]
+    for step in range(1, int(page.rect.height / height) + 1):
+        candidates.extend([(x, y + step * height), (x, y - step * height)])
+    for left, top in candidates:
+        box = pymupdf.Rect(left, top, left + width, top + height)
+        if page.rect.contains(box) and not any(box.intersects(other) for other in occupied):
+            break
+    else:
+        box = pymupdf.Rect(x, y, x + width, y + height)
+    occupied.append(box)
+    page.draw_rect(box, color=None, fill=(0.12, 0.12, 0.12))
+    page.insert_text((box.x0 + 3, box.y0 + 11), label,
+                     fontsize=font_size, fontname="helv", color=color)
+
+
 def write_footprint_pdf(path: Path, photos: list[dict], frame: dict, assignment: dict) -> bool:
     if path.exists():
         return False
@@ -85,7 +120,7 @@ def write_footprint_pdf(path: Path, photos: list[dict], frame: dict, assignment:
     preview = render_preview(photos, footprints, bounds)
     data = BytesIO()
     preview.save(data, format="JPEG", quality=95)
-    metadata = {"version": 1, "frame": frame, "template": assignment["template"],
+    metadata = {"version": 2, "frame": frame, "template": assignment["template"],
                 "composition_to_pdf": transform, "footprints": []}
     with pymupdf.open() as doc:
         page = doc.new_page(width=(x1-x0)*scale+2*PAGE_MARGIN,
@@ -98,25 +133,42 @@ def write_footprint_pdf(path: Path, photos: list[dict], frame: dict, assignment:
                            "height": frame["height"]}, transform)
         page.draw_rect(target, color=(0,0,0), width=4)
         page.draw_rect(target, color=(1,1,1), width=2, dashes="[6 4] 0")
-        for index, geometry in enumerate(footprints):
+
+        labels = []
+        for image_index, geometry in enumerate(footprints):
             photo = photos[geometry["photo_index"]]
             source_path = str(photo["source"]["original_image_path"])
-            identifier = f"footprint-{index:03d}"
-            rect = pdf_rect(geometry["cell"], transform)
-            annotation = page.add_rect_annot(rect)
-            annotation.set_colors(stroke=COLORS[index % len(COLORS)])
-            annotation.set_border(width=LINE_WIDTH)
-            annotation.set_info(title=Path(source_path).name, content=identifier,
-                                subject=identifier)
-            annotation.update()
-            metadata["footprints"].append({**geometry, "annotation_id": identifier,
-                                           "original_image_path": source_path})
+            rectangles = geometry.get("key_frames", [geometry["cell"]])
+            record = {**geometry, "original_image_path": source_path, "key_frames": []}
+            for key_frame_index, rectangle in enumerate(rectangles):
+                label = f"{image_index + 1:02d}-{key_frame_index + 1:02d}"
+                identifier = f"footprint-{label}"
+                rect = pdf_rect(rectangle, transform)
+                color = key_frame_color(image_index, key_frame_index, len(rectangles))
+                annotation = page.add_rect_annot(rect)
+                annotation.set_colors(stroke=color)
+                annotation.set_border(width=LINE_WIDTH)
+                annotation.set_info(title=f"{label} | {Path(source_path).name}",
+                                    content=identifier, subject=identifier)
+                annotation.update()
+                record["key_frames"].append({
+                    "index": key_frame_index + 1,
+                    "annotation_id": identifier,
+                    "rectangle": rectangle,
+                })
+                labels.append((rect, label, color))
+            metadata["footprints"].append(record)
+
+        occupied = []
+        for rect, label, color in labels:
+            draw_key_frame_label(page, rect, label, color, occupied)
+
         doc.embfile_add(METADATA_NAME, json.dumps(metadata, indent=2).encode("utf-8"),
                         filename=METADATA_NAME, desc="photo_ann footprint geometry")
         doc.set_metadata({"title": path.stem, "subject": "photo_ann footprint editor"})
         doc.xref_set_key(doc.pdf_catalog(), "OpenAction", "[" + str(page.xref) + " 0 R /Fit]")
-        # Exclusive creation prevents accidental replacement of edited PDFs.
         payload = doc.tobytes(garbage=4, deflate=True)
+    # Exclusive creation prevents accidental replacement of edited PDFs.
     try:
         with path.open("xb") as output:
             output.write(payload)
@@ -135,13 +187,8 @@ def generate_footprint_pdfs(context: dict, output_directory: Path) -> None:
     paths = []
     for assignments in fpack["assignments"].values():
         for assignment in assignments:
-            # Stable across changes in composition traversal order.
-            import hashlib
-            source_names = sorted(str(photos[i]["source"]["original_image_path"])
-                                  for i in assignment["photos"])
-            digest = hashlib.sha256(json.dumps(source_names).encode()).hexdigest()[:16]
-            stem = Path(source_names[0]).stem
-            path = output_directory / f"{stem}_{digest}.pdf"
+            identifier = composition_identifier(photos, assignment)
+            path = output_directory / f"{identifier}.pdf"
             if write_footprint_pdf(path, photos, frame, assignment):
                 created += 1
             else:
@@ -152,74 +199,185 @@ def generate_footprint_pdfs(context: dict, output_directory: Path) -> None:
     print(f"  Directory: {output_directory}")
 
 
+def _read_annotation_centerline(
+    payload: bytes,
+    xref: int,
+    identifier: str,
+    path: Path,
+) -> pymupdf.Rect:
+    """Read one annotation's actual appearance, isolated from all other paths."""
+    # Work on a private, in-memory copy of the PDF. Isolating the annotation
+    # avoids guessing which baked path belongs to it based on color or overlap.
+    with pymupdf.open(stream=payload, filetype="pdf") as doc:
+        page = doc[0]
+        annotation = page.load_annot(xref)
+        bounds = pymupdf.Rect(annotation.rect)
+        others = [a.xref for a in page.annots() or () if a.xref != xref]
+        for other in others:
+            page.delete_annot(page.load_annot(other))
 
-def _same_color(first, second) -> bool:
-    return (first is not None and second is not None
-            and len(first) == len(second) == 3
-            and all(abs(a - b) <= 1e-4 for a, b in zip(first, second)))
+        # Existing image content, frame outlines, and labels cannot be mistaken
+        # for the selected footprint after removing the page's content stream.
+        doc.xref_set_key(page.xref, "Contents", "null")
+        page = doc.reload_page(page)
+        doc.bake(annots=True, widgets=False)
+        page = doc.reload_page(page)
+
+        # Preserve the previous reader's centerline convention. The annotation
+        # /Rect is an enclosing bounds, not necessarily the visible outline.
+        tolerance = 0.01
+        bounds = pymupdf.Rect(
+            bounds.x0 - tolerance, bounds.y0 - tolerance,
+            bounds.x1 + tolerance, bounds.y1 + tolerance,
+        )
+        matches = []
+        for drawing in page.get_drawings():
+            items = drawing["items"]
+            if drawing.get("color") is None:
+                continue
+            if len(items) != 1 or items[0][0] != "re":
+                continue
+            rect = pymupdf.Rect(items[0][1])
+            if (
+                not rect.is_empty
+                and all(math.isfinite(value) for value in rect)
+                and bounds.contains(rect)
+            ):
+                matches.append(rect)
+
+        if len(matches) != 1:
+            raise ValueError(
+                f"Missing or ambiguous centerline for {identifier}: {path}"
+            )
+        return matches[0]
+
+
+def _normalize_key_frames(metadata: dict, path: Path) -> dict:
+    """Normalize v1 and v2 records; map annotation identifiers to keyframes."""
+    version = metadata.get("version")
+    if version not in (1, 2):
+        raise ValueError(f"Unsupported footprint version {version}: {path}")
+
+    expected = {}
+    for geometry in metadata["footprints"]:
+        if version == 1:
+            # The original static PDFs carry one identifier per image.
+            frames = [{
+                "index": 1,
+                "annotation_id": geometry["annotation_id"],
+                "rectangle": dict(geometry["cell"]),
+            }]
+        else:
+            frames = geometry["key_frames"]
+
+        if not isinstance(frames, list) or not frames:
+            raise ValueError(f"No keyframe metadata for image: {path}")
+
+        indices = set()
+        for frame in frames:
+            index = frame["index"]
+            identifier = frame["annotation_id"]
+
+            if type(index) is not int or index < 1 or index in indices:
+                raise ValueError(f"Invalid or duplicate keyframe index: {path}")
+            if not isinstance(identifier, str) or not identifier:
+                raise ValueError(f"Invalid annotation identifier: {path}")
+            if identifier in expected:
+                raise ValueError(f"Duplicate metadata identifier {identifier}: {path}")
+
+            # Only geometry recovered from a live annotation is authoritative.
+            frame.pop("edited_footprint", None)
+            indices.add(index)
+            expected[identifier] = frame
+
+        # Keyframe order follows the stored indices, never PDF annotation order.
+        geometry["key_frames"] = sorted(frames, key=lambda frame: frame["index"])
+
+    return expected
 
 
 def read_footprint_pdf(path: Path) -> dict:
-    """Read visible footprint centerlines without modifying the PDF on disk."""
+    """Read the edited rectangles of all available keyframes without writing."""
     path = Path(path)
-    with pymupdf.open(path) as doc:
+    payload = path.read_bytes()
+
+    with pymupdf.open(stream=payload, filetype="pdf") as doc:
         if len(doc) != 1:
             raise ValueError(f"Expected one page: {path}")
+
         metadata = json.loads(doc.embfile_get(METADATA_NAME))
-        if metadata.get("version") != 1:
-            raise ValueError(f"Unsupported footprint version: {path}")
+        expected = _normalize_key_frames(metadata, path)
         transform = metadata["composition_to_pdf"]
         scale = transform["scale"]
         tx = transform["translate_x"]
         ty = transform["translate_y"]
         if not all(math.isfinite(v) for v in (scale, tx, ty)) or scale <= 0:
             raise ValueError(f"Invalid PDF transform: {path}")
-        records = metadata["footprints"]
-        expected = {geometry["annotation_id"] for geometry in records}
-        if len(expected) != len(records):
-            raise ValueError(f"Duplicate metadata identifiers: {path}")
+
         page = doc[0]
         annotations = {}
         for annotation in page.annots() or ():
             info = annotation.info
-            identifier = info.get("subject")
-            if identifier not in expected:
-                identifier = info.get("content")
-            if identifier not in expected:
+            identifiers = {
+                value
+                for value in (info.get("subject"), info.get("content"))
+                if value in expected
+            }
+
+            if not identifiers:
+                # A manually added rectangle has no registered keyframe
+                # identity. It is not safe to assign it to an image by color.
+                unregistered = next(
+                    (value for value in (info.get("subject"), info.get("content"))
+                     if isinstance(value, str) and value.startswith("footprint-")),
+                    None,
+                )
+                if unregistered is not None:
+                    print(f"WARNING: Unregistered footprint {unregistered}: {path}")
                 continue
+
+            if len(identifiers) != 1:
+                raise ValueError(f"Conflicting annotation identifiers: {path}")
+
+            identifier = identifiers.pop()
             if identifier in annotations or annotation.type[0] != pymupdf.PDF_ANNOT_SQUARE:
                 raise ValueError(f"Invalid or duplicate annotation {identifier}: {path}")
-            annotations[identifier] = (annotation.colors.get("stroke"),
-                                       pymupdf.Rect(annotation.rect))
-        if expected != annotations.keys():
-            raise ValueError(f"Missing annotations {expected - annotations.keys()}: {path}")
 
-        # Bake only in memory. Match visible paths to the identified annotations.
-        # Color and enclosing rectangle are used for path association, not identity.
-        doc.bake(annots=True, widgets=False)
-        drawings = []
-        for drawing in doc.reload_page(page).get_drawings():
-            items = drawing["items"]
-            if len(items) == 1 and items[0][0] == "re":
-                drawings.append((drawing.get("color"), items[0][1]))
-        used = set()
-        for geometry in records:
-            identifier = geometry["annotation_id"]
-            color, bounds = annotations[identifier]
-            # Small tolerance for PDF floating-point coordinate conversion only.
-            bounds = pymupdf.Rect(bounds.x0 - 0.01, bounds.y0 - 0.01,
-                                  bounds.x1 + 0.01, bounds.y1 + 0.01)
-            matches = [(i, rect) for i, (stroke, rect) in enumerate(drawings)
-                       if _same_color(color, stroke) and bounds.contains(rect)
-                       and not rect.is_empty]
-            if len(matches) != 1 or matches[0][0] in used:
-                raise ValueError(f"Missing or ambiguous centerline for {identifier}: {path}")
-            index, rect = matches[0]
-            used.add(index)
-            geometry["edited_footprint"] = {
-                "x": (rect.x0 - tx) / scale,
-                "y": (rect.y0 - ty) / scale,
-                "width": rect.width / scale,
-                "height": rect.height / scale,
-            }
-        return metadata
+            annotations[identifier] = annotation.xref
+
+    # Read the visible centerline independently for each registered keyframe.
+    # The PDFs remain untouched; coincident outlines are not ambiguous.
+    for identifier, xref in annotations.items():
+        rect = _read_annotation_centerline(payload, xref, identifier, path)
+        expected[identifier]["edited_footprint"] = {
+            "x": (rect.x0 - tx) / scale,
+            "y": (rect.y0 - ty) / scale,
+            "width": rect.width / scale,
+            "height": rect.height / scale,
+        }
+
+    for geometry in metadata["footprints"]:
+        frames = geometry["key_frames"]
+        missing = [f["annotation_id"] for f in frames if "edited_footprint" not in f]
+        available = [f for f in frames if "edited_footprint" in f]
+
+        if not available:
+            raise ValueError(
+                f"No readable keyframes for {geometry['original_image_path']}: {path}"
+            )
+
+        if missing:
+            # The edited PDF is authoritative, not the original manifest.
+            # Report deleted rectangles explicitly; do not regenerate them.
+            print(
+                f"WARNING: Missing keyframes {', '.join(missing)} "
+                f"for {geometry['original_image_path']}: {path}"
+            )
+
+        geometry["key_frames"] = available
+
+        # Preserve the original single-footprint reader contract for v1 PDFs.
+        if metadata["version"] == 1:
+            geometry["edited_footprint"] = dict(available[0]["edited_footprint"])
+
+    return metadata

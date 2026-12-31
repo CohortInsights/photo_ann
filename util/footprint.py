@@ -169,3 +169,43 @@ def calculate_placement(geometry: dict, pdf_scale: float) -> dict:
     return dict(x=cell["x"], y=cell["y"],
                 width=cell["width"] if unchanged else selected["width"],
                 height=cell["height"] if unchanged else selected["height"])
+
+
+def calculate_key_frames(geometry: dict, parameters: dict) -> list[dict]:
+    """Generate composition-space keyframes using the unchanged baseline mapping.
+
+    Parameters have already been validated and broadcast by resolve_key_frames.
+    """
+    source = geometry["source"]
+    baseline = geometry["footprint"]
+    transform = geometry["transform"]
+    width, height = source["width"], source["height"]
+    base_width, base_height = baseline["width"], baseline["height"]
+
+    # Determine the initial cropping orientation once. Equal AR is horizontal.
+    # Tolerance prevents round-off from changing the equal-AR convention.
+    vertical_crop = (height - base_height) > 1e-9 * height
+
+    result = []
+    for cropped, uncropped, scale in zip(
+        parameters["cropped_positions"],
+        parameters["uncropped_positions"],
+        parameters["scale"],
+    ):
+        px, py = (uncropped, cropped) if vertical_crop else (cropped, uncropped)
+        w, h = base_width * scale, base_height * scale
+        x, y = px * (width - w), py * (height - h)
+
+        # Preserve the baseline cell exactly for the default keyframe.
+        if scale == 1.0 and cropped == uncropped == 0.5:
+            rectangle = dict(geometry["cell"])
+        else:
+            s = transform["scale"]
+            rectangle = {
+                "x": x * s + transform["translate_x"],
+                "y": y * s + transform["translate_y"],
+                "width": w * s,
+                "height": h * s,
+            }
+        result.append(rectangle)
+    return result

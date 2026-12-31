@@ -9,11 +9,14 @@ from util.image import get_photo_dimensions
 
 from util.footprint import (
     calculate_footprint,
+    calculate_key_frames,
     calculate_coverage,
     calculate_bounds,
     calculate_placement,
     calculate_effective_footprint,
 )
+
+from util.footprint_manifest import initialize_manifest, resolve_key_frames
 
 from util.footprint_pdf import (
     generate_footprint_pdfs,
@@ -279,6 +282,25 @@ def calculate_footprints(
 
             assignment["footprints"] = footprints
 
+def prepare_key_frames(context: dict, config: dict) -> None:
+    """Initialize the manifest and calculate keyframes for missing PDFs."""
+    fpack = context["fpack"]
+    photos = context["photos"]
+    output_directory = Path(config["output_directory"])
+    manifest = initialize_manifest(context, config, output_directory)
+    for assignments in fpack["assignments"].values():
+        for assignment in assignments:
+            identifier = assignment["composition_id"]
+            if (output_directory / f"{identifier}.pdf").exists():
+                continue
+            entry = manifest["compositions"][identifier]
+            for geometry in assignment["footprints"]:
+                photo = photos[geometry["photo_index"]]
+                filename = Path(photo["source"]["original_image_path"]).name
+                parameters = resolve_key_frames(entry, filename)
+                geometry["key_frames"] = calculate_key_frames(geometry, parameters)
+
+
 def report_footprints(
     context: dict,
 ) -> None:
@@ -391,11 +413,18 @@ def read_footprint_compositions(context: dict) -> None:
     for filename in fpack["pdf_files"]:
         path = Path(filename)
         composition = read_footprint_pdf(path)
-        frame = composition["frame"]
-
         effective = []
 
         for geometry in composition["footprints"]:
+            # Select the middle available keyframe independently for each image.
+            # For an even count, integer division selects the later middle.
+            key_frames = geometry["key_frames"]
+            selected = key_frames[len(key_frames) // 2]
+            geometry["selected_key_frame_index"] = selected["index"]
+            geometry["edited_footprint"] = dict(selected["edited_footprint"])
+
+            # Keep the complete ordered sequence for downstream consumers.
+            # The existing renderer uses only the selected static geometry.
             rectangle = calculate_effective_footprint(
                 geometry,
             )
@@ -469,6 +498,10 @@ def report_edited_footprints(
             )
 
             print(f"\n    Photo: {name}")
+            print(
+                f"      Keyframes: {len(geometry['key_frames'])}, "
+                f"selected index: {geometry['selected_key_frame_index']}"
+            )
 
             print(
                 f"      Translation: "
@@ -684,6 +717,8 @@ def process(
         report_assignments(context)
         report_footprints(context)
 
+    prepare_key_frames(context, config)
+
     generate_footprint_pdfs(
         context,
         Path(config["output_directory"]),
@@ -694,4 +729,6 @@ def process(
     if config.get("report", False):
         report_edited_footprints(context)
 
+    # Attach the deferred still-rendering callback for each composition.
+    # Full-resolution rendering occurs only when a consumer requests it.
     prepare_edited_compositions(context, config)

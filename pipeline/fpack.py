@@ -288,6 +288,7 @@ def prepare_key_frames(context: dict, config: dict) -> None:
     photos = context["photos"]
     output_directory = Path(config["output_directory"])
     manifest = initialize_manifest(context, config, output_directory)
+    fpack["manifest"] = manifest
     for assignments in fpack["assignments"].values():
         for assignment in assignments:
             identifier = assignment["composition_id"]
@@ -558,6 +559,66 @@ def report_edited_footprints(
         f"{len(compositions)}"
     )
 
+def get_keyframe_data(
+    composition: dict,
+    manifest_entry: dict,
+    config: dict,
+) -> dict:
+    """Return geometry for one clip without loading full-resolution pixels.
+
+    The consumer receives source-coordinate keyframes and fixed layout cells.
+    PDF coordinate transforms and manifest inheritance stay inside fpack.
+    """
+    images = manifest_entry.get("images", {})
+    cells = []
+
+    for geometry in composition["footprints"]:
+        transform = geometry["transform"]
+        s = transform["scale"]
+        tx = transform["translate_x"]
+        ty = transform["translate_y"]
+        source_path = geometry["original_image_path"]
+        filename = Path(source_path).name
+        override = images.get(filename, {})
+
+        key_frames = []
+        for key_frame in geometry["key_frames"]:
+            rectangle = key_frame["edited_footprint"]
+            key_frames.append({
+                "index": key_frame["index"],
+                "x": (rectangle["x"] - tx) / s,
+                "y": (rectangle["y"] - ty) / s,
+                "width": rectangle["width"] / s,
+                "height": rectangle["height"] / s,
+            })
+
+        cells.append({
+            "source_path": source_path,
+            "source": dict(geometry["source"]),
+            "destination": dict(geometry["cell"]),
+            "key_frames": key_frames,
+            # PDF centerlines can differ from the initial rectangle by
+            # approximately two PDF points. Carry that numerical tolerance
+            # in source pixels, not the PDF coordinate mapping itself.
+            "geometry_tolerance": (
+                2.01 / composition["composition_to_pdf"]["scale"] / s
+            ),
+            "interval_weights": deepcopy(override.get(
+                "interval_weights", manifest_entry.get("interval_weights")
+            )),
+        })
+
+    return {
+        "composition_id": Path(composition["pdf_path"]).stem,
+        "frame": dict(composition["frame"]),
+        "clip_duration": manifest_entry.get("clip_duration"),
+        "background": config.get("background", "black"),
+        "fill": deepcopy(config.get("fill", {})),
+        "border_width": config.get("border_width", 0),
+        "cells": cells,
+    }
+
+
 def prepare_edited_compositions(context: dict, config: dict) -> None:
     fpack = context["fpack"]
     by_path = {str(photo["source"]["original_image_path"]): photo
@@ -585,6 +646,15 @@ def prepare_edited_compositions(context: dict, config: dict) -> None:
             target_frame=frame,
             fill_config=config.get("fill", {}),
             border_width=config.get("border_width", 0),
+        )
+        composition_id = Path(composition["pdf_path"]).stem
+        manifest_entry = (
+            fpack.get("manifest", {}).get("compositions", {}).get(
+                composition_id, {}
+            )
+        )
+        photo["keyframe_data_callback"] = partial(
+            get_keyframe_data, composition, manifest_entry, config
         )
         prepared.append(photo)
     prepared.sort(key=get_photo_datetime)

@@ -87,6 +87,24 @@ pipeline:
       - photos[].derived
       - photos[].annotation
 
+  movie:
+    module: movie
+    enabled: false
+    report: true
+
+    fps: 30
+    clip_duration: 5.0
+    interpolation: linear
+    codec: avc1
+
+    frame:
+      width: 1920
+      height: 1080
+
+    outputs:
+      - movie
+      - photos[].processing.movie
+
   export_photos:
     module: export
     enabled: true

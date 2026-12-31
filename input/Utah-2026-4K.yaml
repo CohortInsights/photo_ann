@@ -29,12 +29,27 @@ pipeline:
       uncropped_positions: [0.5]
       scale: [ 1.0, 0.98, 0.96 ]
       alternate_scale: true
+      alternate_position: true
     frame:
       width: 3840
       height: 2160
 
-  export_photos:
+  movie:
     enabled: true
+    report: true
+    fps: 30
+    clip_duration: 5.0
+    interpolation: linear
+    codec: avc1
+
+    frame:
+      width: 1920
+      height: 1080
+
+    output_directory: /Users/rogerchylla/Downloads/2026Utah-Movies
+
+  export_photos:
+    enabled: false
     format: jpg
     file_prefix: 'P{index:03d}_{photo.year_month_day}_'
     output_directory: '/Users/rogerchylla/Downloads/2026Utah-4K'

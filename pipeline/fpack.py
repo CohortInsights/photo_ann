@@ -1,4 +1,8 @@
 from pathlib import Path
+from copy import deepcopy
+from functools import partial
+from util.footprint_render import render_composition
+from util.image import get_photo_datetime
 
 from util.time_group import group_photos
 from util.image import get_photo_dimensions
@@ -6,6 +10,7 @@ from util.image import get_photo_dimensions
 from util.footprint import (
     calculate_footprint,
     calculate_coverage,
+    calculate_bounds,
     calculate_effective_footprint,
 )
 
@@ -392,15 +397,14 @@ def read_footprint_compositions(context: dict) -> None:
         for geometry in composition["footprints"]:
             rectangle = calculate_effective_footprint(
                 geometry,
-                frame,
             )
 
             geometry["effective_footprint"] = rectangle
             effective.append(rectangle)
 
+        composition["bounds"] = calculate_bounds(effective)
         composition["coverage"] = calculate_coverage(
-            effective,
-            frame,
+            effective, composition["bounds"],
         )
 
         composition["pdf_path"] = str(path)
@@ -515,6 +519,39 @@ def report_edited_footprints(
         f"\n  Compositions read: "
         f"{len(compositions)}"
     )
+
+def prepare_edited_compositions(context: dict, config: dict) -> None:
+    fpack = context["fpack"]
+    by_path = {str(photo["source"]["original_image_path"]): photo
+               for photo in context["photos"]}
+    prepared = []
+    for composition in fpack["edited_compositions"]:
+        members = [by_path[g["original_image_path"]]
+                   for g in composition["footprints"]]
+        photo = deepcopy(min(members, key=get_photo_datetime))
+        frame = fpack["layouts"]["frame"]
+        photo.setdefault("processing", {})["fpack"] = {
+            "packed": True,
+            "template": composition["template"],
+            "cells": len(members),
+            "width": frame["width"],
+            "height": frame["height"],
+            "ar": frame["width"] / frame["height"],
+            "pdf_path": composition["pdf_path"],
+            "coverage": composition["coverage"],
+            "bounds": composition["bounds"],
+        }
+        photo["render_callback"] = partial(
+            render_composition, composition,
+            config.get("background", "black"),
+            target_frame=frame,
+            fill_config=config.get("fill", {}),
+        )
+        prepared.append(photo)
+    prepared.sort(key=get_photo_datetime)
+    context["photos"] = prepared
+    print(f"Compositions prepared for rendering: {len(prepared)}")
+
 
 def process(
     context: dict,
@@ -650,3 +687,5 @@ def process(
 
     if config.get("report", False):
         report_edited_footprints(context)
+
+    prepare_edited_compositions(context, config)

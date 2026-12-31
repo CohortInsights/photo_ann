@@ -381,20 +381,32 @@ def write_image(
     quality: int = 95
 ) -> None:
     """
-    Write the current in-memory image to disk.
+    Write the current image to disk.
 
-    If EXIF metadata is supplied, the current image is obtained
-    through get_pillow_image() and encoded as JPEG with the
-    supplied EXIF metadata.
+    If a render_callback is registered, render the image
+    on demand and write it directly without caching it.
 
-    If no EXIF metadata is supplied, the current JPEG byte
-    representation is written directly. If the current image
-    exists only as a Pillow Image, get_image() materializes the
-    JPEG representation on demand.
-
-    This function is intended for use by a terminal image
-    export stage.
+    Otherwise, preserve the existing image-writing behavior.
     """
+    callback = photo.get("render_callback")
+
+    if callback is not None:
+        with callback() as image:
+            save_options = {
+                "format": "JPEG",
+                "quality": quality,
+            }
+
+            if exif is not None:
+                save_options["exif"] = exif
+
+            image.save(
+                output_path,
+                **save_options,
+            )
+
+        return
+
     if exif is not None:
         image = get_pillow_image(
             context,

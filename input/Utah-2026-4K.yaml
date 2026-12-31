@@ -29,7 +29,7 @@ pipeline:
       height: 2160
 
   export_photos:
-    enabled: false
+    enabled: true
     format: jpg
     file_prefix: 'P{index:03d}_{photo.year_month_day}_'
     output_directory: '/Users/rogerchylla/Downloads/2026Utah-4K'

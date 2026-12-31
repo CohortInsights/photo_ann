@@ -102,19 +102,29 @@ def intersect_rectangles(*rectangles: dict) -> dict:
             "height": max(0.0, bottom-top)}
 
 
-def calculate_effective_footprint(geometry: dict, frame: dict) -> dict:
-    target = {"x": 0.0, "y": 0.0, "width": frame["width"],
-              "height": frame["height"]}
+def calculate_effective_footprint(geometry: dict) -> dict:
     return intersect_rectangles(geometry["edited_footprint"],
-                                geometry["source_extent"], target)
+                                geometry["source_extent"])
+
+
+def calculate_bounds(rectangles: list[dict]) -> dict:
+    valid = [r for r in rectangles if r["width"] > 0 and r["height"] > 0]
+    if not valid:
+        raise ValueError("No edited footprints intersect their source images")
+    x = min(r["x"] for r in valid)
+    y = min(r["y"] for r in valid)
+    return {"x": x, "y": y,
+            "width": max(r["x"] + r["width"] for r in valid) - x,
+            "height": max(r["y"] + r["height"] for r in valid) - y}
 
 
 def calculate_coverage(footprints: list[dict], frame: dict) -> dict:
     width, height = frame["width"], frame["height"]
-    target = {"x": 0.0, "y": 0.0, "width": width, "height": height}
+    x, y = frame.get("x", 0.0), frame.get("y", 0.0)
+    target = {"x": x, "y": y, "width": width, "height": height}
     rectangles = [intersect_rectangles(r, target) for r in footprints]
     rectangles = [r for r in rectangles if r["width"] > 0 and r["height"] > 0]
-    xs, ys = {0.0, float(width)}, {0.0, float(height)}
+    xs, ys = {x, x + width}, {y, y + height}
     for r in rectangles:
         xs.update((r["x"], r["x"] + r["width"]))
         ys.update((r["y"], r["y"] + r["height"]))

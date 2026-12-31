@@ -157,6 +157,11 @@ def process(
             photo
         )
 
+        print(
+            f"Exporting image {index}/{len(photos)}: "
+            f"{output_path.name}",
+            flush=True,
+        )
         write_image(
             context,
             photo,

@@ -149,3 +149,23 @@ def calculate_coverage(footprints: list[dict], frame: dict) -> dict:
             "single_area": single, "overlapping_area": overlapping,
             "uncovered_fraction": uncovered/total, "single_fraction": single/total,
             "overlapping_fraction": overlapping/total, "maximum_overlap": maximum_overlap}
+
+
+def calculate_placement(geometry: dict, pdf_scale: float) -> dict:
+    """Anchor selected content independently of its source selection position.
+
+    Normalize small annotation size variations to the initial cell dimensions.
+    Genuine resizing retains the effective selection dimensions.
+    """
+    cell = geometry["cell"]
+    selected = geometry["effective_footprint"]
+    edited = geometry["edited_footprint"]
+    tolerance = 2.01 / pdf_scale
+    unchanged = all(abs(edited[k] - cell[k]) <= tolerance
+                    and abs(selected[k] - cell[k]) <= tolerance
+                    for k in ("width", "height"))
+    if selected["width"] <= 0 or selected["height"] <= 0:
+        return dict(x=cell["x"], y=cell["y"], width=0, height=0)
+    return dict(x=cell["x"], y=cell["y"],
+                width=cell["width"] if unchanged else selected["width"],
+                height=cell["height"] if unchanged else selected["height"])

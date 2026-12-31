@@ -11,6 +11,7 @@ from util.footprint import (
     calculate_footprint,
     calculate_coverage,
     calculate_bounds,
+    calculate_placement,
     calculate_effective_footprint,
 )
 
@@ -400,7 +401,11 @@ def read_footprint_compositions(context: dict) -> None:
             )
 
             geometry["effective_footprint"] = rectangle
-            effective.append(rectangle)
+            placement = calculate_placement(
+                geometry, composition["composition_to_pdf"]["scale"],
+            )
+            geometry["placement"] = placement
+            effective.append(placement)
 
         composition["bounds"] = calculate_bounds(effective)
         composition["coverage"] = calculate_coverage(

@@ -90,3 +90,52 @@ def calculate_footprint(
             "height": source_height * scale,
         },
     }
+
+def intersect_rectangles(*rectangles: dict) -> dict:
+    if not rectangles:
+        raise ValueError("No rectangles provided")
+    left = max(r["x"] for r in rectangles)
+    top = max(r["y"] for r in rectangles)
+    right = min(r["x"] + r["width"] for r in rectangles)
+    bottom = min(r["y"] + r["height"] for r in rectangles)
+    return {"x": left, "y": top, "width": max(0.0, right-left),
+            "height": max(0.0, bottom-top)}
+
+
+def calculate_effective_footprint(geometry: dict, frame: dict) -> dict:
+    target = {"x": 0.0, "y": 0.0, "width": frame["width"],
+              "height": frame["height"]}
+    return intersect_rectangles(geometry["edited_footprint"],
+                                geometry["source_extent"], target)
+
+
+def calculate_coverage(footprints: list[dict], frame: dict) -> dict:
+    width, height = frame["width"], frame["height"]
+    target = {"x": 0.0, "y": 0.0, "width": width, "height": height}
+    rectangles = [intersect_rectangles(r, target) for r in footprints]
+    rectangles = [r for r in rectangles if r["width"] > 0 and r["height"] > 0]
+    xs, ys = {0.0, float(width)}, {0.0, float(height)}
+    for r in rectangles:
+        xs.update((r["x"], r["x"] + r["width"]))
+        ys.update((r["y"], r["y"] + r["height"]))
+    xs, ys = sorted(xs), sorted(ys)
+    uncovered = single = overlapping = 0.0
+    maximum_overlap = 0
+    for x0, x1 in zip(xs, xs[1:]):
+        for y0, y1 in zip(ys, ys[1:]):
+            x, y = (x0+x1)/2, (y0+y1)/2
+            area = (x1-x0)*(y1-y0)
+            count = sum(r["x"] <= x < r["x"]+r["width"] and
+                        r["y"] <= y < r["y"]+r["height"] for r in rectangles)
+            maximum_overlap = max(maximum_overlap, count)
+            if count == 0:
+                uncovered += area
+            elif count == 1:
+                single += area
+            else:
+                overlapping += area
+    total = width*height
+    return {"total_area": total, "uncovered_area": uncovered,
+            "single_area": single, "overlapping_area": overlapping,
+            "uncovered_fraction": uncovered/total, "single_fraction": single/total,
+            "overlapping_fraction": overlapping/total, "maximum_overlap": maximum_overlap}

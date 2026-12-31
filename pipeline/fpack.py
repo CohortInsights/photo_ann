@@ -1,10 +1,18 @@
 from pathlib import Path
 
 from util.time_group import group_photos
-from util.image import get_pillow_image
 from util.image import get_photo_dimensions
-from util.footprint import calculate_footprint
-from util.footprint_pdf import generate_footprint_pdfs
+
+from util.footprint import (
+    calculate_footprint,
+    calculate_coverage,
+    calculate_effective_footprint,
+)
+
+from util.footprint_pdf import (
+    generate_footprint_pdfs,
+    read_footprint_pdf,
+)
 
 from util.packing import (
     validate_config,
@@ -370,6 +378,144 @@ def report_footprints(
                     f"h={extent['height']:.2f}"
                 )
 
+def read_footprint_compositions(context: dict) -> None:
+    fpack = context["fpack"]
+    compositions = []
+
+    for filename in fpack["pdf_files"]:
+        path = Path(filename)
+        composition = read_footprint_pdf(path)
+        frame = composition["frame"]
+
+        effective = []
+
+        for geometry in composition["footprints"]:
+            rectangle = calculate_effective_footprint(
+                geometry,
+                frame,
+            )
+
+            geometry["effective_footprint"] = rectangle
+            effective.append(rectangle)
+
+        composition["coverage"] = calculate_coverage(
+            effective,
+            frame,
+        )
+
+        composition["pdf_path"] = str(path)
+        compositions.append(composition)
+
+    fpack["edited_compositions"] = compositions
+
+def report_edited_footprints(
+    context: dict,
+) -> None:
+
+    compositions = context["fpack"][
+        "edited_compositions"
+    ]
+
+    print("\nEdited footprint compositions:")
+
+    for index, composition in enumerate(
+        compositions,
+        start=1,
+    ):
+
+        filename = Path(
+            composition["pdf_path"]
+        ).name
+
+        print(
+            f"\n  Composition {index}: "
+            f"{filename}"
+        )
+
+        for geometry in composition["footprints"]:
+
+            name = Path(
+                geometry["original_image_path"]
+            ).name
+
+            initial = geometry["cell"]
+
+            edited = geometry["edited_footprint"]
+
+            effective = geometry[
+                "effective_footprint"
+            ]
+
+            dx = edited["x"] - initial["x"]
+            dy = edited["y"] - initial["y"]
+
+            dw = (
+                edited["width"]
+                - initial["width"]
+            )
+
+            dh = (
+                edited["height"]
+                - initial["height"]
+            )
+
+            print(f"\n    Photo: {name}")
+
+            print(
+                f"      Translation: "
+                f"dx={dx:.2f}, dy={dy:.2f}"
+            )
+
+            print(
+                f"      Resize: "
+                f"dw={dw:.2f}, dh={dh:.2f}"
+            )
+
+            print(
+                f"      Edited footprint: "
+                f"x={edited['x']:.2f}, "
+                f"y={edited['y']:.2f}, "
+                f"w={edited['width']:.2f}, "
+                f"h={edited['height']:.2f}"
+            )
+
+            print(
+                f"      Effective footprint: "
+                f"x={effective['x']:.2f}, "
+                f"y={effective['y']:.2f}, "
+                f"w={effective['width']:.2f}, "
+                f"h={effective['height']:.2f}"
+            )
+
+        coverage = composition["coverage"]
+
+        print("\n    Coverage:")
+
+        print(
+            f"      Single: "
+            f"{coverage['single_fraction']:.2%}"
+        )
+
+        print(
+            f"      Overlapping: "
+            f"{coverage['overlapping_fraction']:.2%}"
+        )
+
+        print(
+            f"      Uncovered: "
+            f"{coverage['uncovered_fraction']:.2%}"
+        )
+
+        print(
+            f"      Maximum overlap: "
+            f"{coverage['maximum_overlap']}"
+        )
+
+    print(
+        f"\n  Compositions read: "
+        f"{len(compositions)}"
+    )
+
 def process(
     context: dict,
     config: dict,
@@ -499,3 +645,8 @@ def process(
         context,
         Path(config["output_directory"]),
     )
+
+    read_footprint_compositions(context)
+
+    if config.get("report", False):
+        report_edited_footprints(context)

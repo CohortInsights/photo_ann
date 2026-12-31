@@ -25,9 +25,9 @@ pipeline:
     border_width: 10
     output_directory: /Users/rogerchylla/Downloads/2026-Utah/footprints
     key_frames:
-      cropped_positions: [0.0, 0.5, 1.0]
-      uncropped_positions: [0.5]
-      scale: [ 1.0, 0.98, 0.96 ]
+      cropped_positions: [0.1, 0.90]
+      uncropped_positions: [0.1, 0.90]
+      scale: [ 1.0, 0.95 ]
       alternate_scale: true
       alternate_position: true
     frame:

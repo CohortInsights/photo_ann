@@ -14,6 +14,7 @@ MAX_PAGE_DIMENSION = 1000.0
 LINE_WIDTH = 4.0
 PAGE_MARGIN = 24.0
 METADATA_NAME = "footprints.json"
+COLOR_TOLERANCE = 0.0001
 COLORS = (
     (1, 1, 0), (0, 1, 1), (1, 0.4, 0.7),
     (0.4, 1, 0.3), (1, 0.5, 0), (0.7, 0.6, 1),
@@ -84,6 +85,28 @@ def key_frame_color(image_index: int, key_frame_index: int, count: int) -> tuple
     return tuple(channel + (1.0 - channel) * amount for channel in base)
 
 
+def _rgb_color(value) -> tuple | None:
+    """Accept only finite, normalized RGB stroke colors."""
+    if not isinstance(value, (tuple, list)) or len(value) != 3:
+        return None
+    if not all(
+        isinstance(channel, (int, float))
+        and not isinstance(channel, bool)
+        and math.isfinite(channel)
+        and 0 <= channel <= 1
+        for channel in value
+    ):
+        return None
+    return tuple(float(channel) for channel in value)
+
+
+def _colors_match(first: tuple, second: tuple) -> bool:
+    return all(
+        math.isclose(a, b, rel_tol=0.0, abs_tol=COLOR_TOLERANCE)
+        for a, b in zip(first, second)
+    )
+
+
 def draw_key_frame_label(page, rect, label: str, color: tuple, occupied: list) -> None:
     """Draw a small reference label, offsetting coincident labels as needed."""
     font_size = 10
@@ -135,6 +158,7 @@ def write_footprint_pdf(path: Path, photos: list[dict], frame: dict, assignment:
         page.draw_rect(target, color=(1,1,1), width=2, dashes="[6 4] 0")
 
         labels = []
+        assigned_colors = {}
         for image_index, geometry in enumerate(footprints):
             photo = photos[geometry["photo_index"]]
             source_path = str(photo["source"]["original_image_path"])
@@ -145,6 +169,13 @@ def write_footprint_pdf(path: Path, photos: list[dict], frame: dict, assignment:
                 identifier = f"footprint-{label}"
                 rect = pdf_rect(rectangle, transform)
                 color = key_frame_color(image_index, key_frame_index, len(rectangles))
+                for other_id, other_color in assigned_colors.items():
+                    if _colors_match(color, other_color):
+                        raise ValueError(
+                            f"Duplicate footprint colors for {other_id} and "
+                            f"{identifier}: {path}"
+                        )
+                assigned_colors[identifier] = color
                 annotation = page.add_rect_annot(rect)
                 annotation.set_colors(stroke=color)
                 annotation.set_border(width=LINE_WIDTH)
@@ -155,6 +186,7 @@ def write_footprint_pdf(path: Path, photos: list[dict], frame: dict, assignment:
                     "index": key_frame_index + 1,
                     "annotation_id": identifier,
                     "rectangle": rectangle,
+                    "stroke_color": color,
                 })
                 labels.append((rect, label, color))
             metadata["footprints"].append(record)
@@ -296,6 +328,128 @@ def _normalize_key_frames(metadata: dict, path: Path) -> dict:
     return expected
 
 
+def _expected_stroke_colors(metadata: dict, path: Path) -> dict:
+    """Map registered keyframes to RGB colors, including older v2 PDFs."""
+    colors = {}
+    if metadata["version"] != 2:
+        # Legacy static PDFs retain their identifier-only reader contract.
+        return colors
+
+    for image_index, geometry in enumerate(metadata["footprints"]):
+        frames = geometry["key_frames"]
+        count = len(frames)
+        contiguous = [frame["index"] for frame in frames] == list(
+            range(1, count + 1)
+        )
+
+        for frame in frames:
+            identifier = frame["annotation_id"]
+            if "stroke_color" in frame:
+                color = _rgb_color(frame["stroke_color"])
+                if color is None:
+                    raise ValueError(
+                        f"Invalid registered stroke color for {identifier}: {path}"
+                    )
+            elif contiguous:
+                # PDFs generated before stroke_color was recorded used this
+                # same deterministic palette and contiguous frame indices.
+                color = key_frame_color(image_index, frame["index"] - 1, count)
+            else:
+                # Cannot safely reconstruct an older incomplete palette.
+                continue
+
+            colors[identifier] = color
+
+    return colors
+
+
+def _identify_annotations(
+    page,
+    metadata: dict,
+    expected: dict,
+    path: Path,
+) -> dict:
+    """Match explicit IDs first, then recover missing IDs by unique RGB."""
+    colors = _expected_stroke_colors(metadata, path)
+    annotations = {}
+    anonymous = []
+
+    for annotation in page.annots() or ():
+        info = annotation.info
+        values = (info.get("subject"), info.get("content"))
+        identifiers = {value for value in values if value in expected}
+
+        if len(identifiers) > 1:
+            raise ValueError(f"Conflicting annotation identifiers: {path}")
+
+        if identifiers:
+            identifier = identifiers.pop()
+            if (
+                identifier in annotations
+                or annotation.type[0] != pymupdf.PDF_ANNOT_SQUARE
+            ):
+                raise ValueError(
+                    f"Invalid or duplicate annotation {identifier}: {path}"
+                )
+            annotations[identifier] = annotation.xref
+            continue
+
+        unregistered = next(
+            (value for value in values
+             if isinstance(value, str) and value.startswith("footprint-")),
+            None,
+        )
+        if unregistered is not None:
+            # An explicitly unregistered ID is not a lost identifier.
+            print(f"WARNING: Unregistered footprint {unregistered}: {path}")
+            continue
+
+        if annotation.type[0] == pymupdf.PDF_ANNOT_SQUARE:
+            anonymous.append((
+                annotation.xref,
+                _rgb_color(annotation.colors.get("stroke")),
+            ))
+
+    # Identified rectangles have priority regardless of PDF stacking order.
+    # Only a missing identifier with a unique registered color is recoverable.
+    if metadata["version"] == 2:
+        unmatched = []
+        for xref, color in anonymous:
+            candidates = [
+                identifier for identifier, expected_color in colors.items()
+                if color is not None and _colors_match(color, expected_color)
+            ]
+
+            if not candidates:
+                unmatched.append(xref)
+                continue
+
+            if len(candidates) != 1 or candidates[0] in annotations:
+                raise ValueError(
+                    f"Ambiguous footprint identity for annotation {xref}, "
+                    f"stroke color {color}, candidates {candidates}: {path}"
+                )
+
+            identifier = candidates[0]
+            annotations[identifier] = xref
+            print(
+                f"WARNING: Recovered missing identifier {identifier} "
+                f"by stroke color: {path}"
+            )
+
+        # Distinguish a truly deleted footprint (no remaining rectangle)
+        # from an unknown rectangle that might have lost both identity fields
+        # and its original color. Never guess which missing keyframe it is.
+        missing = sorted(set(expected) - set(annotations))
+        if missing and unmatched:
+            raise ValueError(
+                f"Cannot identify rectangle annotations {unmatched}; "
+                f"missing footprints {', '.join(missing)}: {path}"
+            )
+
+    return annotations
+
+
 def read_footprint_pdf(path: Path) -> dict:
     """Read the edited rectangles of all available keyframes without writing."""
     path = Path(path)
@@ -315,35 +469,7 @@ def read_footprint_pdf(path: Path) -> dict:
             raise ValueError(f"Invalid PDF transform: {path}")
 
         page = doc[0]
-        annotations = {}
-        for annotation in page.annots() or ():
-            info = annotation.info
-            identifiers = {
-                value
-                for value in (info.get("subject"), info.get("content"))
-                if value in expected
-            }
-
-            if not identifiers:
-                # A manually added rectangle has no registered keyframe
-                # identity. It is not safe to assign it to an image by color.
-                unregistered = next(
-                    (value for value in (info.get("subject"), info.get("content"))
-                     if isinstance(value, str) and value.startswith("footprint-")),
-                    None,
-                )
-                if unregistered is not None:
-                    print(f"WARNING: Unregistered footprint {unregistered}: {path}")
-                continue
-
-            if len(identifiers) != 1:
-                raise ValueError(f"Conflicting annotation identifiers: {path}")
-
-            identifier = identifiers.pop()
-            if identifier in annotations or annotation.type[0] != pymupdf.PDF_ANNOT_SQUARE:
-                raise ValueError(f"Invalid or duplicate annotation {identifier}: {path}")
-
-            annotations[identifier] = annotation.xref
+        annotations = _identify_annotations(page, metadata, expected, path)
 
     # Read the visible centerline independently for each registered keyframe.
     # The PDFs remain untouched; coincident outlines are not ambiguous.

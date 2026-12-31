@@ -551,6 +551,7 @@ def prepare_edited_compositions(context: dict, config: dict) -> None:
             config.get("background", "black"),
             target_frame=frame,
             fill_config=config.get("fill", {}),
+            border_width=config.get("border_width", 0),
         )
         prepared.append(photo)
     prepared.sort(key=get_photo_datetime)
